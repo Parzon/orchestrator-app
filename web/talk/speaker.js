@@ -1,0 +1,92 @@
+// Who speaks, and when. Plays the sounds of the entries in the right order, tells the orchestrator what was really
+// played, and claims a result before reading it out, so that two devices do not both do it.
+
+import { isSpoken, nextSound, nextToSpeak } from "./entries.js";
+
+export class Speaker {
+  /** `list` holds the entries. `mayStart()` says whether the room is ours; `on.starts` is awaited before the first
+      sound (the microphone must be closed by then); `on.silent(entry, how)` follows the last one. */
+  constructor({ list, mouth, link, device, mayStart, on }) {
+    Object.assign(this, { list, mouth, link, device, mayStart, on });
+    this.floor = null;                          // key of the entry that is being read out
+    this.current = null;                        // { key, n, seconds, text }
+    this.fetched = new Map();
+    this.busy = false;
+  }
+
+  get isSpeaking() { return this.current !== null; }
+
+  /** Look whether there is something to say. Safe to call at any time. */
+  async go() {
+    if (this.busy) return;
+    this.busy = true;
+    try { while (await this.sayNext()); } finally { this.busy = false; }
+  }
+
+  /** Say one sentence. False when there is nothing to say now. */
+  async sayNext() {
+    const floor = this.floor && this.list.get(this.floor);
+    if (floor && isSpoken(floor)) this.floor = null;
+    if (!this.mayStart()) return false;
+    const entry = this.floor ? this.list.get(this.floor) : nextToSpeak(this.list.all());
+    const sound = entry && nextSound(entry);
+    if (!sound) return false;
+    if (!(await this.claimed(entry))) { this.list.change(entry.key, { aloud: false }); return true; }
+    this.floor = entry.key;
+    const bytes = await this.bytesOf(entry, sound.n);
+    if (!bytes) { this.list.change(entry.key, { aloud: false }); return true; }
+    await this.on.starts();
+    if (!this.mayStart() || nextSound(this.list.get(entry.key) ?? entry)?.n !== sound.n) return false;
+    return this.play(entry.key, sound, bytes);
+  }
+
+  async play(key, sound, bytes) {
+    this.current = { key, ...sound };
+    this.list.change(key, { next: sound.n + 1, playedAny: true });
+    this.report(key, sound.n, "started");
+    this.prepare(key, sound.n + 1);
+    const how = await this.mouth.play(bytes);
+    this.current = null;
+    if (how === "ended") this.report(key, sound.n, "ended");
+    if (how === "blocked") { this.list.change(key, { next: sound.n }); this.on.blocked(); return false; }
+    const entry = this.list.get(key);
+    if (how === "ended" && entry && isSpoken(entry)) { this.floor = null; this.on.silent(entry); }
+    this.list.changed();
+    return how === "ended";
+  }
+
+  /** End the speaking of the entry that has the floor. The work behind it goes on. */
+  quiet() {
+    const key = this.current?.key ?? this.floor;
+    this.floor = null;
+    if (key) this.list.change(key, { aloud: false });
+    this.mouth.stop();
+  }
+
+  /** A result of slow work belongs to one device. Without an answer it is ours: better twice than never. */
+  async claimed(entry) {
+    if (entry.news === null || entry.playedAny) return true;
+    return this.link.claim(entry.news, this.device).catch(() => true);
+  }
+
+  report(key, n, event) {
+    const entry = this.list.get(key);
+    if (!entry?.id) return;
+    this.link.played(entry, n, event, this.device).catch(() => {});       // it only helps the orchestrator to know
+  }
+
+  prepare(key, n) {
+    const entry = this.list.get(key);
+    if (entry?.sounds.some((sound) => sound.n === n)) void this.bytesOf(entry, n);
+  }
+
+  /** The sound as bytes, or null when it cannot be had. */
+  bytesOf(entry, n) {
+    const name = `${entry.id}/${n}`;
+    if (!this.fetched.has(name)) {
+      if (this.fetched.size > 12) this.fetched.delete(this.fetched.keys().next().value);
+      this.fetched.set(name, this.link.sound(entry.id, n).catch(() => { this.fetched.delete(name); return null; }));
+    }
+    return this.fetched.get(name);
+  }
+}

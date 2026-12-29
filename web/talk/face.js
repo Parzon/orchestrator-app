@@ -1,0 +1,42 @@
+// What the app looks like and says about itself in one line, from its state. Pure, so that a wrong sign (above all
+// about the microphone) is a failing test and not a surprise.
+
+const NO_MIC = {
+  refused: "The microphone is not allowed. Allow it for this page, or type.",
+  missing: "This device has no microphone the page can use. You can type.",
+  broken: "The microphone did not open. Tap to try again.",
+  untouched: "Tap to start",
+};
+
+/** { look: "ready" | "hearing" | "thinking" | "speaking" | "needs" | "off", line, detail } */
+export function faceOf({ mic, take, muted, rested, free, online, blocked, speaking, entry }) {
+  if (take) return mic === "open" ? { look: "hearing", line: hearing(take) } : { look: "ready", line: "Opening the microphone" };
+  if (speaking) return { look: "speaking", line: "Tap to interrupt" };
+  if (blocked) return { look: "needs", line: "Tap to hear the answer" };
+  const going = entry && ofEntry(entry);
+  if (going) return going;
+  if (!online) return { look: "off", line: "No connection. Looking for it" };
+  if (NO_MIC[mic]) return { look: mic === "untouched" ? "ready" : "needs", line: NO_MIC[mic] };
+  if (free && muted) return { look: "off", line: "Microphone off. Tap to talk" };
+  if (free && rested) return { look: "off", line: "Tap to go on" };
+  if (mic === "opening") return { look: "ready", line: "Opening the microphone" };
+  if (mic === "open") return { look: "ready", line: "Listening" };
+  return { look: "ready", line: free ? "Tap to start" : "Hold to talk, or tap" };
+}
+
+function hearing(take) {
+  if (take.by === "hold") return take.leaving ? "Let go to forget it" : "Let go to send";
+  return take.by === "tap" ? "Tap to send" : "Listening to you";
+}
+
+function ofEntry(entry) {
+  if (entry.delivery === "asks") return { look: "needs", line: "This may not have arrived. Send it?" };
+  if (entry.delivery === "kept") return { look: "off", line: "No connection. Your words are kept" };
+  if (entry.delivery === "sending") return { look: "thinking", line: "Sending" };
+  if (entry.state === "confirm") return { look: "needs", line: entry.confirm?.tap ? "Your tap decides" : "Yes or no?" };
+  if (entry.state === "hearing") return { look: "thinking", line: "Making out the words" };
+  if (entry.state === "thinking") return { look: "thinking", line: "Thinking" };
+  if (entry.state !== "working") return null;
+  const step = entry.steps.findLast((one) => one.state === "working");
+  return { look: "thinking", line: step ? `${step.name}: ${step.activity || "at work"}` : "Working" };
+}

@@ -1,0 +1,21 @@
+/* Room mode: read from across the room, touched only with a flat hand. At night everything is a tenth as bright. */
+#clock { display: none; }
+.room { cursor: none; }
+.room footer, .room nav { display: none; }
+.room > header { padding-top: 18px; padding-left: max(28px, var(--edge)); }
+.room #mic { font-size: clamp(18px, 2.4vmin, 28px); gap: 16px; } .room #mic i { width: 18px; height: 18px; } .room #mic.open i { box-shadow: 0 0 0 calc(var(--level, 0) * 14px) #ff443855; }
+.room #line { font-size: clamp(22px, 3.6vmin, 40px); max-width: 24ch; }
+.room .heard { font-size: clamp(20px, 3.2vmin, 34px); }
+.room .said { font-size: clamp(28px, 5.2vmin, 58px); line-height: 1.32; }
+.room .steps { font-size: clamp(17px, 2.5vmin, 26px); } .room .steps li { grid-template-columns: 16px minmax(0, 1fr); } .room .steps i { width: 12px; height: 12px; }
+.room .show { font-size: clamp(20px, 2.9vmin, 32px); } .room .show h3 { font-size: 1.1em; } .room .show pre, .room .show code { font-size: .9em; }
+.room #entries { gap: 5vmin; } .room #entries > li { max-width: 34ch; } .room #entries > li:not(:last-child) { display: none; }
+.room #question-text { font-size: clamp(26px, 4.6vmin, 50px); } .room .pair button { min-height: 92px; border-radius: 46px; font-size: clamp(22px, 3vmin, 34px); } .room #question { width: min(100% - 60px, 680px); }
+.room.empty #clock { display: block; position: absolute; inset: auto 0 2dvh; text-align: center; font: 400 clamp(40px, 9vmin, 104px)/1 var(--mono); color: var(--soft); letter-spacing: -.03em; }
+.room.empty #stage { padding-bottom: 12vmin; }
+.room #leave { position: fixed; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; }
+.room main, .room > header { translate: var(--drift, 0 0); transition: translate 4s linear; }
+.night main, .night > header { opacity: var(--night, .3); transition: opacity 1.2s, translate 4s linear; }
+.night #entries .said, .night #clock { color: #d9b89a; }
+.night.busy { --night: .62; }
+@media (min-width: 900px), (min-aspect-ratio: 5/4) { .room.empty #clock { inset: auto 0 5dvh; } .room.empty { --globe: min(46vw, 52dvh, 640px); } .room:not(.empty) { --globe: min(34vw, 56dvh, 620px); } }

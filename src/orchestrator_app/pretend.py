@@ -1,0 +1,209 @@
+"""A pretend orchestrator: the same turns as the real one makes, from a script of invented exchanges.
+
+For tests and for looking at the app without any model. It understands nothing: speech takes the next exchange of the
+script, typed words the one with the most words in common. `Pretend` knows no HTTP; `door` puts it on a port.
+"""
+
+import json
+import re
+import threading
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+class UnknownError(Exception):
+    """There is no such turn, sound or question."""
+
+
+@dataclass
+class Received:
+    """Everything the app has sent, for tests to look at."""
+
+    speech: list[tuple[bytes, dict[str, str]]] = field(default_factory=list)
+    typed: list[str] = field(default_factory=list)
+    played: list[tuple[str, int, str]] = field(default_factory=list)
+    confirmed: list[tuple[str, bool]] = field(default_factory=list)
+    stopped: list[str] = field(default_factory=list)
+
+
+class Pretend:
+    """The turns and their life. Safe to use from several threads. `speed` 10 makes everything ten times as fast."""
+
+    def __init__(self, folder: Path, speed: float = 1.0, sleep: Callable[[float], None] = time.sleep) -> None:
+        self._folder = folder
+        self._script: dict[str, Any] = json.loads((folder / "script.json").read_text("utf-8"))
+        self._sleep = lambda seconds: sleep(seconds / speed)
+        self._turns: dict[str, dict[str, Any]] = {}
+        self._parts: dict[str, dict[str, Any]] = {}
+        self._results: list[dict[str, Any]] = []
+        self._claims: dict[int, str] = {}
+        self._changed = threading.Condition(threading.RLock())
+        self.received = Received()
+        self.next_heard: list[str] = []
+        """What the next recordings are understood as; "" stands for a recording without words."""
+
+    @property
+    def agents(self) -> list[dict[str, Any]]:
+        """The agents as /api/agents gives them."""
+        return list(self._script["agents"])
+
+    def hear(self, sound: bytes, query: Mapping[str, str]) -> dict[str, Any]:
+        """Speech has arrived. The words come a little later, as with the real one."""
+        with self._changed:
+            heard = self.next_heard.pop(0) if self.next_heard else None
+            parts = self._script["turns"]
+            part = parts[len(self.received.speech) % len(parts)] if heard is None else self._best(heard)
+            self.received.speech.append((sound, dict(query)))
+            turn = self._begin(state="hearing")
+        words = part["heard"] if heard is None else heard
+        self._in_background(lambda: self._understand(turn, words, part))
+        return self.view(turn["id"])
+
+    def say(self, text: str) -> dict[str, Any]:
+        """Typed words have arrived."""
+        with self._changed:
+            self.received.typed.append(text)
+            turn = self._begin(heard=text)
+        self._in_background(lambda: self._play(turn, self._best(text)))
+        return self.view(turn["id"])
+
+    def view(self, turn_id: str, after: int = -1, wait: float = 0.0) -> dict[str, Any]:
+        """The turn once it is newer than `after`, or as it is when the time is over. Raises UnknownError."""
+        with self._changed:
+            if turn_id not in self._turns:
+                raise UnknownError("there is no turn with this id")
+            turn = self._turns[turn_id]
+            self._changed.wait_for(lambda: turn["version"] > after, timeout=wait)
+            return json.loads(json.dumps(turn))  # type: ignore[no-any-return]
+
+    def sound(self, turn_id: str, number: int) -> bytes:
+        """The WAV file of one sentence. Raises UnknownError."""
+        sounds = self.view(turn_id)["sounds"]
+        if number >= len(sounds):
+            raise UnknownError("there is no sound with this number")
+        return (self._folder / "sounds" / self._script["sounds"][sounds[number]["text"]]["file"]).read_bytes()
+
+    def confirm(self, turn_id: str, question: str, yes: bool) -> dict[str, Any]:
+        """The owner has pressed yes or no. Raises UnknownError when that question is not open."""
+        with self._changed:
+            turn = self._turns.get(turn_id)
+            if turn is None or not turn["confirm"] or turn["confirm"]["id"] != question:
+                raise UnknownError("this question is not open any more")
+            self.received.confirmed.append((turn_id, yes))
+            state = "done" if yes else "stopped"
+            steps = [{**step, "state": state} for step in turn["steps"]]
+            self._change(turn, state="working", confirm=None, text="", steps=steps, sounds_complete=False)
+        part = self._parts[turn_id]
+        self._in_background(lambda: self._speak(turn, part["yes" if yes else "no"], state="done"))
+        return self.view(turn_id)
+
+    def stop(self, turn_id: str) -> dict[str, Any]:
+        """End a turn or a job."""
+        with self._changed:
+            self.received.stopped.append(turn_id)
+            self._change(self._turns[turn_id], state="stopped", sounds_complete=True, steps=[])
+        return self.view(turn_id)
+
+    def played(self, turn_id: str, number: int, event: str) -> None:
+        """A device has begun or ended a sound."""
+        with self._changed:
+            self.received.played.append((turn_id, number, event))
+            self._results = [turn for turn in self._results if turn["id"] != turn_id]
+
+    def news_id(self, number: int) -> str:
+        """The turn behind the result with this number. Raises UnknownError."""
+        for turn in self._turns.values():
+            if turn["news"] == number:
+                return str(turn["id"])
+        raise UnknownError("there is no result with this number")
+
+    def claim(self, number: int, device: str) -> bool:
+        """Whether this device may read the result out."""
+        with self._changed:
+            return self._claims.setdefault(number, device) == device
+
+    def news(self, after: int, wait: float) -> dict[str, Any]:
+        """Results nobody has heard, with a number above `after`."""
+        with self._changed:
+            self._changed.wait_for(lambda: any(turn["news"] > after for turn in self._results), timeout=wait)
+            items = [json.loads(json.dumps(turn)) for turn in self._results if turn["news"] > after]
+        return {"items": items, "last": max((item["news"] for item in items), default=after)}
+
+    def _begin(self, **values: Any) -> dict[str, Any]:
+        number = len(self._turns) + 1
+        turn: dict[str, Any] = {
+            "id": f"20261229-120000-{number:08x}",
+            "kind": "turn",
+            "version": 1,
+            "state": "thinking",
+            "heard": "",
+            "steps": [],
+            "text": "",
+            "show": "",
+            "sounds": [],
+            "sounds_complete": False,
+            "confirm": None,
+            "problem": None,
+            "news": None,
+            **values,
+        }
+        self._turns[turn["id"]] = turn
+        return turn
+
+    def _change(self, turn: dict[str, Any], **values: Any) -> bool:
+        """False when the turn was stopped meanwhile; then nothing changes any more."""
+        with self._changed:
+            if turn["state"] == "stopped":
+                return False
+            turn.update(values, version=turn["version"] + 1)
+            self._changed.notify_all()
+            return True
+
+    def _in_background(self, work: Callable[[], object]) -> None:
+        threading.Thread(target=work, daemon=True).start()
+
+    def _best(self, text: str) -> dict[str, Any]:
+        words = set(re.findall(r"\w+", text.lower()))
+        parts: list[dict[str, Any]] = self._script["turns"]
+        return max(parts, key=lambda part: len(words & set(re.findall(r"\w+", part["heard"].lower()))))
+
+    def _understand(self, turn: dict[str, Any], words: str, part: dict[str, Any]) -> None:
+        self._sleep(0.4)
+        if not words:
+            self._change(turn, state="done", sounds_complete=True)
+        elif self._change(turn, heard=words, state="thinking"):
+            self._play(turn, part)
+
+    def _play(self, turn: dict[str, Any], part: dict[str, Any]) -> None:
+        self._parts[turn["id"]] = part
+        self._sleep(0.3)
+        steps = [{"agent": s["agent"], "name": s["name"], "activity": s["activity"], "state": "working"} for s in part["steps"]]
+        if "result" in part:
+            work = self._begin(kind="work", state="working", heard=turn["heard"], steps=steps)
+            self._in_background(lambda: self._work(work, part))
+            self._speak(turn, part["sentences"], state="done")
+            return
+        self._change(turn, state="working", steps=steps)
+        self._sleep(part["steps"][0]["ms"] / 1000)
+        state = "confirm" if "confirm" in part else "done"
+        self._change(turn, steps=[{**step, "state": state} for step in steps], show=part.get("show", ""))
+        question = {"id": f"ask-{turn['id']}", **part["confirm"]} if "confirm" in part else None
+        self._speak(turn, part["sentences"], state=state, confirm=question)
+
+    def _work(self, work: dict[str, Any], part: dict[str, Any]) -> None:
+        self._sleep(part["steps"][0]["ms"] / 1000)
+        steps = [{**step, "state": "done"} for step in work["steps"]]
+        self._speak(work, part["result"]["sentences"], state="done", show=part["result"]["show"], steps=steps)
+        with self._changed:
+            if self._change(work, news=len(self._results) + 1):
+                self._results.append(work)
+
+    def _speak(self, turn: dict[str, Any], sentences: list[str], **at_the_end: Any) -> None:
+        for text in sentences:
+            sound = {"n": len(turn["sounds"]), "seconds": self._script["sounds"][text]["seconds"], "text": text, "kind": "answer"}
+            self._change(turn, text=f"{turn['text']} {text}".strip(), sounds=[*turn["sounds"], sound])
+            self._sleep(0.3)
+        self._change(turn, sounds_complete=True, **at_the_end)

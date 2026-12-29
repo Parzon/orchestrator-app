@@ -33,7 +33,7 @@ def test_running_without_arguments_shows_the_help(capsys):
         ("How do I put you on my Home Screen?", "Share"),
         ("Start you with the Action button", "Action button"),
         ("Can you hear a wake word while my phone is locked?", "cannot listen"),
-        ("how does room mode work", "Room"),
+        ("how does hands-free work", "Hands-free"),
         ("How do I interrupt you?", "Tap the globe"),
         ("There is no connection", "Tailscale"),
         ("Hello", OTHERWISE.reply[:10]),

@@ -1,6 +1,7 @@
 /* Orchestrator. The family of the cockpit (Flight Deck): glass black, B612, and colours that mean something:
    cyan = ready or listening, magenta = thinking, green = speaking, amber = needs you, grey = off.
-   --now is the colour of the present state; the globe behind the page has the same one. */
+   One screen with two states. Empty: the globe is large, in the middle. With a conversation, or while something is
+   typed (body without .empty): it is the talk button beside the text field, and the words have all the height. */
 @font-face { font-family: B612; font-weight: 400; src: url(fonts/B612-400.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: B612; font-weight: 700; src: url(fonts/B612-700.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "B612 Mono"; src: url(fonts/B612Mono-400.woff2) format("woff2"); font-display: swap; }
@@ -9,16 +10,17 @@
   --glass: #05080a; --white: #e9eef0; --soft: #b7c3ca; --dim: #8b9aa5; --line: #ffffff1f;
   --cyan: #4fd8ee; --magenta: #ee7bf0; --green: #45e06a; --amber: #ffb02e; --off: #93a2ad;
   --now: var(--cyan); --mono: "B612 Mono", ui-monospace, monospace;
-  --globe: min(74vw, 40dvh, 380px); --edge: max(20px, env(safe-area-inset-left));
-  color-scheme: dark; interpolate-size: allow-keywords;
+  --button: 84px;                                   /* the globe as a button, with the room its waves need */
+  --large: min(82vw, 50dvh, 520px);
+  --edge: max(18px, env(safe-area-inset-left), (100vw - 760px) / 2);
+  --under: max(18px, env(safe-area-inset-bottom));
+  color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--glass); }
-body {
-  position: fixed; inset: 0; height: var(--height, 100dvh); display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) 0 max(14px, env(safe-area-inset-bottom)); color: var(--white); font: 400 17px/1.5 B612, system-ui, sans-serif;
-}
+body { position: fixed; inset: 0; height: 100dvh; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); color: var(--white); font: 400 17px/1.5 B612, system-ui, sans-serif; }
+body.keyboard { --under: 17px; }
 body[data-look="thinking"] { --now: var(--magenta); } body[data-look="speaking"] { --now: var(--green); }
 body[data-look="needs"] { --now: var(--amber); } body[data-look="off"] { --now: var(--off); }
 button, textarea, input { font: inherit; color: inherit; }
@@ -26,106 +28,83 @@ button { cursor: pointer; background: none; border: 0; touch-action: manipulatio
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#glow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+#glow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.icon { width: 44px; height: 44px; flex: none; display: grid; place-items: center; color: var(--soft); border-radius: 50%; }
 
-/* ---- top: is the microphone open? ---- */
-body > header { display: flex; justify-content: space-between; align-items: center; padding: 8px calc(var(--edge) - 10px) 4px var(--edge); }
-#mic { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 0; font-size: 15px; color: var(--dim); }
-#mic i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid currentColor; }
-#mic.open { color: var(--white); }
-#mic.open i { border-color: #ff4438; background: #ff4438; box-shadow: 0 0 0 calc(var(--level, 0) * 7px) #ff443855; }
-#mic:disabled { cursor: default; }
-nav { display: flex; }
-.icon { width: 44px; height: 44px; display: grid; place-items: center; color: var(--soft); border-radius: 50%; }
+/* ---- top: the sign is there exactly while the microphone is open ---- */
+body > header { display: flex; align-items: center; min-height: 52px; padding: 4px calc(var(--edge) - 10px) 0 var(--edge); }
+#mic { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px 0 4px; font-size: 15px; visibility: hidden; }
+#mic.open { visibility: visible; }
+#mic i { width: 11px; height: 11px; border-radius: 50%; background: #ff4438; box-shadow: 0 0 0 calc(var(--level, 0) * 7px) #ff443855; }
+nav { display: flex; margin-left: auto; }
 #voice .no, #voice[aria-pressed="false"] .on { display: none; } #voice[aria-pressed="false"] .no { display: inline; } #voice[aria-pressed="false"] { color: var(--dim); }
+body.empty #fresh { display: none; }
 
-/* ---- the conversation ---- */
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-#talk { position: relative; flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 24px var(--edge) 14px; scrollbar-width: none; display: flex; flex-direction: column; mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 16px), transparent); outline-offset: -4px; }
-#entries { list-style: none; padding: 0; margin-top: auto; display: grid; gap: 30px; }
-#entries > li { display: grid; gap: 10px; max-width: 62ch; animation: come .35s ease-out; }
-@keyframes come { from { opacity: 0; transform: translateY(10px); } }
-.heard { color: var(--cyan); font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
-.heard.waiting { color: var(--dim); }
-.said { font-size: 21px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
-.said .ahead { color: #a3b0b8; } .said .now { color: var(--green); } .said span { transition: color .25s; }
-#entries > li:not(:last-child) .said { font-size: 17px; color: var(--soft); }
-.steps { list-style: none; padding: 0; display: grid; gap: 5px; font: 400 14px/1.45 var(--mono); color: var(--dim); }
-.steps li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+/* ---- the conversation: his words on the right, the answer on the left ---- */
+#talk { position: relative; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px var(--edge) 10px; scrollbar-width: none; display: flex; flex-direction: column; mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 12px), transparent); outline-offset: -4px; }
+#entries { list-style: none; padding: 0; margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+#entries > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; animation: come .3s ease-out; }
+@keyframes come { from { opacity: 0; transform: translateY(8px); } }
+.heard { justify-self: end; max-width: 84%; padding: 9px 16px 10px; border-radius: 20px 20px 5px 20px; background: #123039; color: #dff7fb; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.said { font-size: 18px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.said .now { background: #45e06a24; box-shadow: 0 0 0 3px #45e06a24; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.steps { list-style: none; padding: 0; display: grid; gap: 4px; font-size: 15px; line-height: 1.45; color: var(--dim); }
+.steps li { display: grid; grid-template-columns: 9px minmax(0, 1fr); gap: 11px; align-items: baseline; }
 .steps i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
 .steps b { font-weight: 400; color: var(--soft); }
 .steps .working { color: var(--magenta); } .steps .working i, .steps .done i { background: currentColor; }
-.steps .confirm { color: var(--amber); } .steps .failed, .steps .lost, .steps .unknown { color: var(--amber); } .steps .failed i { border-radius: 0; }
+.steps .confirm, .steps .failed, .steps .lost, .steps .unknown { color: var(--amber); } .steps .failed i { border-radius: 0; }
 .note { color: var(--amber); font-size: 16px; }
 .quiet { color: var(--dim); font-size: 15px; }
 .acts { display: flex; flex-wrap: wrap; gap: 10px; }
-.acts button, #fresh, #leave { min-height: 44px; padding: 0 18px; border: 1px solid #4fd8ee66; border-radius: 22px; color: var(--cyan); font-size: 15px; background: #05080acc; }
+.acts button { min-height: 44px; padding: 0 18px; border: 1px solid #4fd8ee66; border-radius: 22px; color: var(--cyan); font-size: 15px; background: #05080acc; }
 
-/* content to look at */
-.show { border-left: 2px solid var(--line); padding-left: 16px; display: grid; gap: 10px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
-.show h3 { font-size: 17px; } .show ul, .show ol { padding-left: 1.2em; display: grid; gap: 4px; }
+/* what an agent sends to be looked at: folded, a tap opens it */
+.show { border: 1px solid var(--line); border-radius: 14px; background: #0b1216; overflow: hidden; font-size: 16px; line-height: 1.5; }
+.show summary { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 16px; color: var(--cyan); font-size: 15px; cursor: pointer; list-style: none; }
+.show summary::-webkit-details-marker { display: none; }
+.show summary::after { content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+.show[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.show > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 16px 16px; overflow-wrap: anywhere; }
+.show h3 { font-size: 16px; } .show ul, .show ol { padding-left: 1.3em; display: grid; gap: 6px; }
 .show pre, .show .wide { overflow-x: auto; font: 400 14px/1.5 var(--mono); } .show code { font-family: var(--mono); font-size: .92em; }
 .show table { border-collapse: collapse; font-variant-numeric: tabular-nums; } .show th, .show td { text-align: left; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .show th { color: var(--dim); font-weight: 400; }
 .show a { color: var(--cyan); }
 
-/* ---- the globe is the button ---- */
-#stage { flex: none; display: flex; flex-direction: column; align-items: center; transition: padding .4s; }
-#globe { width: var(--globe); height: var(--globe); border-radius: 50%; margin: calc(var(--globe) * .11) 0 calc(var(--globe) * .16); touch-action: none; }
-#line { min-height: 3em; padding: 0 24px; max-width: 36ch; text-align: center; color: var(--now); font-size: 17px; line-height: 1.45; text-wrap: balance; transition: color .3s; }
-body.empty #talk { flex: 0 0 0; padding: 0; } body.empty #stage { flex: 1; justify-content: center; } body.empty { --globe: min(82vw, 48dvh, 460px); }
-.plain #globe { border: 1.5px solid var(--now); background: radial-gradient(circle, color-mix(in srgb, var(--now) 22%, transparent), transparent 70%); }
+/* ---- the globe is the button. Its place is here; the picture of it glides there by itself (screen/globe.js) ---- */
+#globe { position: absolute; z-index: 1; right: calc(var(--edge) - 10px); bottom: calc(var(--under) - 16px); width: var(--button); height: var(--button); border-radius: 50%; touch-action: none; }
+#line { position: absolute; z-index: 1; left: var(--edge); right: calc(var(--edge) + var(--button)); bottom: calc(var(--under) + 58px); height: 24px; padding-left: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--now); font-size: 14px; line-height: 24px; }
+body.empty #globe { width: var(--large); height: var(--large); left: calc(50% - var(--large) / 2); right: auto; top: calc(46% - var(--large) / 2); bottom: auto; }
+body.empty #line { left: 24px; right: 24px; top: calc(46% + var(--large) * .56); bottom: auto; height: auto; padding: 0; white-space: normal; text-align: center; font-size: 17px; line-height: 1.45; text-wrap: balance; }
+.plain #globe { border: 1.5px solid var(--now); background: radial-gradient(circle, color-mix(in srgb, var(--now) 30%, transparent), transparent 70%); }
 
-/* ---- a question that waits ---- */
-#question { width: min(100% - 2 * var(--edge), 460px); display: grid; gap: 16px; text-align: center; padding-bottom: 10px; }
-#question-text { font-size: 23px; line-height: 1.35; text-wrap: balance; }
-.pair { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; }
-.pair button { min-height: 64px; border-radius: 32px; font-size: 19px; border: 1.5px solid #ffffff55; background: #05080acc; }
+/* ---- bottom: a question that waits, and the text field ---- */
+footer { flex: none; padding: 34px var(--edge) var(--under); }
+#form { position: relative; margin-right: calc(var(--button) - 6px); }
+body.empty #form { margin-right: 0; }
+textarea { display: block; width: 100%; min-height: 52px; max-height: 26dvh; resize: none; padding: 13px 54px 12px 18px; border: 1px solid #4fd8ee40; border-radius: 26px; background: #0a1216; line-height: 1.5; field-sizing: content; }
+textarea::placeholder { color: var(--dim); } textarea:focus-visible { outline: 0; border-color: var(--cyan); }
+#send { position: absolute; right: 4px; bottom: 4px; background: var(--cyan); color: #04161a; } #send:disabled { visibility: hidden; }
+#question { margin-bottom: 40px; padding: 16px; border: 1px solid #ffb02e59; border-radius: 20px; background: #14100a; display: grid; gap: 14px; }
+#question-text { font-size: 19px; line-height: 1.35; text-wrap: balance; }
+.pair { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+.pair button { min-height: 54px; border-radius: 27px; font-size: 18px; border: 1.5px solid #ffffff55; }
 #yes { border-color: var(--amber); background: var(--amber); color: #1b1204; font-weight: 700; } .pair button:disabled { opacity: .45; }
-body.asking { --globe: min(42vw, 22dvh, 240px); }
-
-/* ---- bottom: other ways to talk ---- */
-footer { padding: 6px var(--edge) 0; }
-#keys { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; align-items: center; gap: 6px; max-width: 460px; margin: 0 auto; }
-#keys > button { display: grid; justify-items: center; gap: 2px; min-height: 52px; align-content: center; color: var(--soft); font-size: 13px; line-height: 1.3; }
-#mode { display: grid; grid-template-columns: 1fr 1.35fr; border: 1px solid var(--line); border-radius: 26px; padding: 3px; background: #05080a99; }
-#mode button { min-height: 44px; padding: 0 4px; white-space: nowrap; border-radius: 22px; font-size: 15px; color: var(--soft); } #mode [aria-checked="true"] { background: #4fd8ee26; color: var(--white); box-shadow: inset 0 0 0 1px #4fd8ee80; }
-#form { display: none; grid-template-columns: minmax(0, 1fr) 48px; gap: 8px; align-items: end; max-width: 640px; margin: 0 auto 8px; }
-body.typing #form { display: grid; }
-@media (max-width: 899px) and (max-aspect-ratio: 5/4) { body.typing { --globe: min(30vw, 16dvh, 160px); } } body.typing #type { color: var(--cyan); }
-body.keyboard #keys { display: none; } body.keyboard { padding-bottom: 8px; } body.keyboard #line { min-height: 0; }
-textarea { width: 100%; min-height: 48px; max-height: 30dvh; resize: none; padding: 11px 18px; border: 1px solid #4fd8ee4d; border-radius: 24px; background: #0a1216e6; line-height: 1.45; field-sizing: content; }
-textarea::placeholder { color: var(--dim); }
-#send { width: 48px; height: 48px; background: var(--cyan); color: #04161a; } #send:disabled { background: none; color: var(--dim); border: 1px solid var(--line); }
 
 /* ---- what can be asked, and settings ---- */
-dialog { width: min(560px, 100vw); max-width: none; max-height: 86dvh; margin: auto auto 0; padding: 8px var(--edge) max(24px, env(safe-area-inset-bottom)); border: 0; border-top: 1px solid #4fd8ee66; border-radius: 24px 24px 0 0; background: #0a1115f5; color: var(--white); overflow-y: auto; overscroll-behavior: contain; }
+dialog { width: min(560px, 100vw); max-width: none; max-height: 86dvh; margin: auto auto 0; padding: 8px 20px max(24px, env(safe-area-inset-bottom)); border: 0; border-top: 1px solid #4fd8ee66; border-radius: 24px 24px 0 0; background: #0a1115f5; color: var(--white); overflow-y: auto; overscroll-behavior: contain; }
 dialog[open] { animation: rise .3s cubic-bezier(.2, .8, .2, 1); } @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 dialog::backdrop { background: #020405b0; }
 dialog header { display: flex; justify-content: space-between; align-items: center; margin-right: -10px; } dialog h2 { font-size: 18px; line-height: 1.4; } dialog > h2 { margin: 28px 0 4px; }
 #agents { list-style: none; padding: 0; display: grid; gap: 20px; margin-top: 8px; } #agents p { color: var(--dim); font-size: 15px; }
 #agents button { display: block; width: 100%; text-align: left; min-height: 44px; padding: 6px 0; color: var(--cyan); font-size: 16px; line-height: 1.4; border-bottom: 1px solid var(--line); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); min-height: 56px; } .row small { display: block; color: var(--dim); font-size: 14px; }
-.times { white-space: nowrap; } input[type="time"] { background: #05080a; border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-height: 44px; }
 input[role="switch"] { appearance: none; flex: none; width: 52px; height: 32px; border-radius: 16px; background: #2a343c; position: relative; cursor: pointer; transition: background .2s; }
 input[role="switch"]::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 26px; border-radius: 50%; background: var(--white); transition: transform .2s; }
 input[role="switch"]:checked { background: #1a8398; } input[role="switch"]:checked::after { transform: translateX(20px); }
 
-/* ---- wide: the globe on the left, the words on the right ---- */
-@media (min-width: 900px), (min-aspect-ratio: 5/4) {
-  :root { --globe: min(32vw, 54dvh, 480px); }
-  main { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 46fr) minmax(0, 54fr); }
-  #stage { grid-area: 1 / 1; justify-content: center; } #talk { grid-area: 1 / 2; padding-right: max(5vw, var(--edge)); } #entries { margin-bottom: auto; }
-  body.empty { --globe: min(46vw, 58dvh, 560px); } body.empty main { display: flex; } body.asking { --globe: min(26vw, 40dvh, 380px); }
-  .said { font-size: 24px; }
-  footer { display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); align-items: center; padding: 6px 0 8px; }
-  #keys { width: 380px; max-width: 100%; grid-template-columns: minmax(0, 1fr) 64px; } #type { display: none !important; }
-  #form { display: grid; width: min(62ch, 100% - max(5vw, var(--edge)) - var(--edge)); margin: 0 0 0 var(--edge); order: 2; }
-  dialog { margin: auto; border: 1px solid #4fd8ee66; border-radius: 24px; padding: 14px 28px 28px; }
-}
-@media (min-aspect-ratio: 5/4) and (max-height: 500px) {
-  body { padding-bottom: 6px; } body > header { position: absolute; inset: env(safe-area-inset-top) 0 auto; z-index: 1; pointer-events: none; } body > header button { pointer-events: auto; }
-  footer { padding-top: 0; } #globe { margin: 4px 0; } body.asking { --globe: 28dvh; } #line { min-height: 1.5em; } .said { font-size: 19px; }
-}
-@media (hover: hover) { .icon:hover, #keys button:hover, .acts button:hover { color: var(--white); } #globe:hover { background: radial-gradient(circle, #ffffff0a, transparent 70%); } }
+@media (min-width: 760px) { .said { font-size: 20px; } dialog { margin: auto; border: 1px solid #4fd8ee66; border-radius: 24px; padding: 14px 28px 28px; } }
+@media (max-height: 500px) { :root { --large: 54dvh; } body.empty #globe { top: calc(40% - var(--large) / 2); } body.empty #line { top: calc(40% + var(--large) * .54); } footer { padding-top: 28px; } #question { margin-bottom: 30px; padding: 10px 16px; grid-template-columns: 1fr 1fr; align-items: center; } }
+@media (hover: hover) { .icon:hover, .acts button:hover { color: var(--white); } #send:hover { color: #04161a; } }
 @media (prefers-reduced-motion: reduce) { *, *::after, *::before { animation: none !important; transition: none !important; } }
-@media (prefers-contrast: more) { :root { --dim: #c3ced5; --soft: #e9eef0; --line: #ffffff80; } .said .ahead { color: var(--soft); } }
+@media (prefers-contrast: more) { :root { --dim: #c3ced5; --soft: #e9eef0; --line: #ffffff80; } }

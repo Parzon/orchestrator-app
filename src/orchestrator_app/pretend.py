@@ -166,6 +166,7 @@ class Pretend:
             "confirm": None,
             "problem": None,
             "news": None,
+            "more": False,
             **values,
         }
         self._turns[turn["id"]] = turn
@@ -212,7 +213,7 @@ class Pretend:
         state = "confirm" if "confirm" in part else "done"
         self._change(turn, steps=[{**step, "state": state} for step in steps], show=part.get("show", ""))
         question = {"id": f"ask-{turn['id']}", **part["confirm"]} if "confirm" in part else None
-        self._speak(turn, part["sentences"], state=state, confirm=question)
+        self._speak(turn, part["sentences"], part.get("rest", ""), state=state, confirm=question)
 
     def _work(self, work: dict[str, Any], part: dict[str, Any]) -> None:
         self._sleep(part["steps"][0]["ms"] / 1000)
@@ -222,9 +223,10 @@ class Pretend:
             if self._change(work, news=len(self._results) + 1):
                 self._results.append(work)
 
-    def _speak(self, turn: dict[str, Any], sentences: list[str], **at_the_end: Any) -> None:
+    def _speak(self, turn: dict[str, Any], sentences: list[str], rest: str = "", **at_the_end: Any) -> None:
+        """`rest` is shown and not spoken."""
         if at_the_end["state"] == "done":  # as the real one: the words are there before their sounds
-            self._change(turn, text=" ".join(sentences), **at_the_end)
+            self._change(turn, text=" ".join([*sentences, rest]).strip(), more=bool(rest), **at_the_end)
         for text in sentences:
             sound = {
                 "n": len(turn["sounds"]),

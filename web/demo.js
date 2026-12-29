@@ -67,6 +67,7 @@ export class DemoLink {
     if (turn.state === "stopped") return;
     this.change(turn, { steps: steps.map((step) => ({ ...step, state: part.confirm ? "confirm" : "done" })), show: part.show ?? "" });
     await this.speak(turn, part.sentences);
+    if (part.rest) this.change(turn, { text: `${turn.text} ${part.rest}`, more: true });
     this.change(turn, part.confirm ? { state: "confirm", confirm: { id: `ask-${turn.id}`, ...part.confirm }, part } : { state: "done" });
   }
 

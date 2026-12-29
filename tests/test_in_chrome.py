@@ -30,6 +30,7 @@ if PROGRAM is None and not os.environ.get("GITHUB_ACTIONS"):
 
 TALK = "orchestratorApp.talk"
 LAST = f"{TALK}.list.last"
+SIGN = "getComputedStyle(document.getElementById('mic')).visibility === 'visible' && document.getElementById('mic').innerText.includes('Microphone open')"
 
 
 def serve(pretend: Pretend, port: int = 0) -> Door:
@@ -111,7 +112,7 @@ def test_hold_speak_and_hear_the_answer(start, pretend):
     assert chrome.run("orchestratorApp.globe.works")
     chrome.down("#globe")
     chrome.until(f"{TALK}.take?.heard")
-    assert "Microphone open" in chrome.run("document.getElementById('mic').innerText")
+    assert chrome.run(SIGN)
     time.sleep(len(speech("today")) / RATE + 0.3)
     chrome.up()
     chrome.run(
@@ -135,7 +136,7 @@ def test_sliding_away_sends_nothing(start, pretend):
     chrome = start("today", 20.0)
     chrome.down("#globe")
     chrome.until(f"{TALK}.take?.heard")
-    chrome.move(20, 60)
+    chrome.move(10, 60)
     assert "forget" in chrome.run("document.getElementById('line').innerText")
     chrome.up()
     time.sleep(0.5)
@@ -147,7 +148,8 @@ def test_sliding_away_sends_nothing(start, pretend):
 def test_hands_free_notices_the_end_of_speech(start, pretend, noise_db):
     """The sentence is sent whole, about a second after its end, and afterwards it listens again."""
     before, spoken = 2.0, len(speech("kitchen")) / RATE
-    chrome = start(before, "kitchen", 25.0, query="?mode=free", noise_db=noise_db)
+    chrome = start(before, "kitchen", 25.0, before=FREE, noise_db=noise_db)
+    chrome.tap("#globe")
     chrome.until(f"{TALK}.take?.by === 'free'")
     chrome.until(f"{TALK}.list.all().length === 1")
     chrome.until(f"{TALK}.speaker.isSpeaking")
@@ -160,12 +162,14 @@ def test_hands_free_notices_the_end_of_speech(start, pretend, noise_db):
 
 
 def test_noise_alone_is_never_sent(start, pretend):
-    chrome = start(8.0, "today", 1.0, query="?room", noise_db=0)
+    chrome = start(8.0, "today", 1.0, before=FREE, noise_db=0)
+    chrome.tap("#globe")
     chrome.until(f"{TALK}.ears.isOpen")
     time.sleep(5)
     assert pretend.received.speech == []
 
 
+FREE = "localStorage.setItem('settings', JSON.stringify({ free: true }));"
 RAW_ECHO = """
 const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 navigator.mediaDevices.getUserMedia = async (wanted) => {
@@ -176,12 +180,13 @@ navigator.mediaDevices.getUserMedia = async (wanted) => {
   player.addEventListener('playing', () => { context.createMediaStreamSource(player.captureStream()).connect(delay); globalThis.echoes = (globalThis.echoes ?? 0) + 1; });
   return out.stream;
 };
-localStorage.setItem('settings', JSON.stringify({ mode: 'free', interrupt: true }));
+localStorage.setItem('settings', JSON.stringify({ free: true, interrupt: true }));
 """
 
 
 def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend):
     chrome = start(1.0, "today", 25.0, before=RAW_ECHO)
+    chrome.tap("#globe")
     chrome.until(f"{TALK}.speaker.isSpeaking && {TALK}.ears.isOpen")
     chrome.until("echoes >= 2 && orchestratorApp.talk.ears.level > 0.01")
     chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'")
@@ -191,13 +196,13 @@ def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend):
 
 def test_a_touch_interrupts_and_listens(start, pretend):
     chrome = start(30.0)
-    chrome.tap("#type")
+    chrome.tap("#text")
     chrome.type("What is on today?")
     chrome.key("Enter")
     chrome.until(f"{TALK}.speaker.isSpeaking")
     chrome.down("#globe")
     chrome.until(f"!{TALK}.speaker.isSpeaking && {TALK}.take?.heard")
-    chrome.move(20, 60)
+    chrome.move(10, 60)
     chrome.up()
     assert pretend.received.typed == ["What is on today?"]
     assert pretend.received.stopped == []
@@ -220,7 +225,7 @@ def test_a_result_comes_later_and_is_read_out(start, pretend):
     chrome = start(30.0)
     chrome.run(f"{TALK}.touched(); {TALK}.type('Compare heat pumps for a small house')")
     chrome.until(f"{TALK}.list.all().some((entry) => entry.kind === 'work' && entry.playedAny)", 30)
-    assert "Ground" in chrome.run("document.getElementById('talk').innerText")
+    assert "Ground" in chrome.run("document.getElementById('talk').textContent")  # folded
 
 
 def test_without_permission_it_says_so_and_typing_works(start, pretend):
@@ -282,20 +287,21 @@ def test_over_a_slow_way_every_sentence_is_heard(start, door, pretend, delay_sec
     assert played_twice(pretend)
 
 
-def test_room_mode_listens_shows_it_and_can_be_silenced(start):
-    chrome = start(60.0, query="?room", size=(1194, 834))
+def test_the_sign_is_there_exactly_while_the_microphone_is_open(start):
+    chrome = start(60.0, before=FREE)
+    assert not chrome.run(SIGN)
+    assert chrome.run(f"{TALK}.ears.isOpen") is False, "nothing but a touch opens it"
+    chrome.tap("#globe")
     chrome.until(f"{TALK}.ears.isOpen")
-    assert chrome.run("getComputedStyle(document.getElementById('clock')).display") == "block"
-    assert chrome.run("document.getElementById('mic').innerText.trim()") == "Microphone open"
+    assert chrome.run(SIGN)
     chrome.tap("#mic")
     chrome.until(f"!{TALK}.ears.isOpen")
-    assert "Microphone off" in chrome.run("document.body.innerText")
-    chrome.tap("#leave")
-    chrome.until("!document.body.classList.contains('room')")
+    assert not chrome.run(SIGN)
 
 
-def test_the_microphone_closes_when_the_app_is_left(start):
-    chrome = start(60.0, query="?mode=free")
+def test_the_microphone_closes_when_the_app_is_left_and_stays_closed(start):
+    chrome = start(60.0, before=FREE)
+    chrome.tap("#globe")
     chrome.until(f"{TALK}.ears.isOpen")
     chrome.run(
         "Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))"
@@ -304,7 +310,39 @@ def test_the_microphone_closes_when_the_app_is_left(start):
     chrome.run(
         "Object.defineProperty(document, 'visibilityState', { value: 'visible' }); document.dispatchEvent(new Event('visibilitychange'))"
     )
-    chrome.until(f"{TALK}.ears.isOpen")
+    time.sleep(1.5)
+    assert chrome.run(f"{TALK}.ears.isOpen") is False
+
+
+def test_the_globe_becomes_the_button_and_comes_back(start):
+    chrome = start(30.0)
+    width = "document.getElementById('globe').getBoundingClientRect().width"
+    drawn = "orchestratorApp.globe.at.radius"
+    assert chrome.run(width) > 300
+    chrome.tap("#text")  # the keyboard needs the place
+    chrome.until(f"{width} < 90 && {drawn} < 40")
+    chrome.run("document.getElementById('text').blur()")
+    chrome.until(f"{width} > 300 && {drawn} > 100")
+    chrome.run(f"{TALK}.type('Turn off the light in the kitchen')")
+    chrome.until(f"{width} < 90 && {drawn} < 40 && {LAST}.state === 'done' && !{TALK}.speaker.isSpeaking")
+    chrome.tap("#fresh")
+    chrome.until(f"{width} > 300 && {drawn} > 100")
+
+
+def test_the_newest_words_stay_in_sight(start):
+    chrome = start(30.0)
+    low = "document.querySelector('#entries > li:last-child .heard').getBoundingClientRect().bottom <= document.querySelector('footer').getBoundingClientRect().top"
+    chrome.run(f"{TALK}.settings.voice = false; {TALK}.type('What is in the news this morning?')")
+    chrome.until(f"{LAST}?.state === 'done'")
+    assert chrome.run("document.querySelector('.heard').getBoundingClientRect().top") > 50, (
+        "a long answer is read from its beginning"
+    )
+    assert chrome.run("document.querySelector('.show').open") is False
+    chrome.run("document.querySelector('.show summary').click()")
+    chrome.run(f"{TALK}.type('Unlock the front door')")
+    chrome.until(f"{LAST}?.confirm")
+    chrome.until(low)
+    assert chrome.run("document.querySelector('.show').open") is True
 
 
 CHECK_SCREEN = """(() => {

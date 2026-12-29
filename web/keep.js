@@ -3,7 +3,7 @@
 
 const SESSION_ENDS_MS = 30 * 60_000;                        // after half an hour a new talk begins
 const MOST_TURNS = 20;
-const DEFAULTS = { mode: "hold", voice: true, room: false, interrupt: false, dimFrom: "22:00", dimTo: "07:00" };
+const DEFAULTS = { voice: true, free: false, interrupt: false };
 
 export class Keep {
   constructor(storage, now, newKey) {
@@ -16,7 +16,10 @@ export class Keep {
 
   write(name, value) { try { this.storage.setItem(name, JSON.stringify(value)); } catch { /* private window: nothing is remembered */ } }
 
-  settings() { return { ...DEFAULTS, ...this.read("settings", {}) }; }
+  settings() {
+    const saved = this.read("settings", {});
+    return Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, saved[name] ?? value]));
+  }
 
   saveSettings(settings) { this.write("settings", settings); }
 
@@ -28,7 +31,8 @@ export class Keep {
     return name;
   }
 
-  turns() { return this.read("turns", []); }
+  /** The turns of this talk, or none when it is over: then the app opens empty. */
+  turns() { return this.now() - (this.read("session", {}).at ?? 0) > SESSION_ENDS_MS ? [] : this.read("turns", []); }
 
   remember(id) { this.write("turns", [...this.turns().filter((one) => one !== id), id].slice(-MOST_TURNS)); }
 

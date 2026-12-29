@@ -5,13 +5,13 @@ const NO_MIC = {
   refused: "The microphone is not allowed. Allow it for this page, or type.",
   missing: "This device has no microphone the page can use. You can type.",
   broken: "The microphone did not open. Tap to try again.",
-  untouched: "Tap to start",
+  untouched: "Tap to begin",
 };
 
 const NO_LINK = { network: "This device has no network", tailscale: "Turn on Tailscale", service: "The server is there, but the orchestrator does not answer" };
 
 /** { look: "ready" | "hearing" | "thinking" | "speaking" | "needs" | "off", line, detail } */
-export function faceOf({ mic, take, muted, rested, free, online, wrong, blocked, hint, speaking, entry }) {
+export function faceOf({ mic, take, free, running, online, wrong, blocked, hint, speaking, entry }) {
   if (take) return mic === "open" ? { look: "hearing", line: hearing(take) } : { look: "ready", line: "Opening the microphone" };
   if (speaking) return { look: "speaking", line: "Tap to interrupt" };
   if (blocked) return { look: "needs", line: "Tap to hear the answer" };
@@ -19,12 +19,10 @@ export function faceOf({ mic, take, muted, rested, free, online, wrong, blocked,
   if (going) return going;
   if (!online) return { look: "off", line: NO_LINK[wrong] };
   if (NO_MIC[mic]) return { look: mic === "untouched" ? "ready" : "needs", line: NO_MIC[mic] };
-  if (free && muted) return { look: "off", line: "Microphone off. Tap to talk" };
-  if (free && rested) return { look: "off", line: "Tap to go on" };
   if (hint) return { look: "needs", line: hint };
   if (mic === "opening") return { look: "ready", line: "Opening the microphone" };
-  if (mic === "open") return { look: "ready", line: "Listening" };
-  return { look: "ready", line: free ? "Tap to start" : "Hold to talk, or tap" };
+  if (mic === "open") return { look: "ready", line: "Listening. Tap to end" };
+  return { look: "ready", line: free ? (running ? "One moment" : "Tap to begin") : "Hold to talk, or tap" };
 }
 
 function hearing(take) {

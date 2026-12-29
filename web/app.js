@@ -7,7 +7,7 @@ import { Link } from "./link.js";
 import { Mouth } from "./mouth.js";
 import { Outbox } from "./outbox.js";
 import { Globe } from "./screen/globe.js";
-import { Awake, Room } from "./screen/room.js";
+import { Awake } from "./screen/awake.js";
 import { View } from "./screen/view.js";
 import { Talk } from "./talk/talk.js";
 import { connectControls } from "./controls.js";
@@ -38,24 +38,21 @@ const ears = new Ears({
   on: { heard: (frame) => { ears.level = frame.level; talk.heard(frame); }, lost: () => talk.earsLost() },
 });
 const talk = new Talk({ ears, mouth, link, outbox, clock, keep, device, changed, newKey });
-if (options.has("room")) talk.settings.room = true;
-if (options.get("mode") === "free") talk.settings.mode = "free";
 
 const globe = new Globe(document.getElementById("glow"), () => mouth.bands ?? ears.bands);
 document.body.classList.toggle("plain", !globe.works);
 view = new View(talk, globe);
 const awake = new Awake();
-const room = new Room({ body: document.body, clock: document.getElementById("clock"), globe, changed });
 
-const stayAwake = () => awake.keep(talk.visible && talk.free);
-connectControls({ talk, link, keep, room, stayAwake });
+const stayAwake = () => awake.keep(talk.visible && talk.running);
+connectControls({ talk, link, stayAwake });
 
-const frame = () => { requestAnimationFrame(frame); view.place(); view.tick(); room.tick(talk.settings); };
+const frame = () => { requestAnimationFrame(frame); view.place(); view.tick(); };
 requestAnimationFrame(frame);
 globe.start();
 view.render();
 void stayAwake();
 await talk.start();
-if (options.has("listen") && !talk.free) { await talk.press(); talk.keepOn(); }     // from a Shortcut: listen at once
+if (options.has("listen")) { await talk.press(); talk.keepOn(); }     // from a Shortcut: that was the touch
 if ("serviceWorker" in navigator && !options.has("demo")) navigator.serviceWorker.register("sw.js").catch(() => {});
 globalThis.orchestratorApp = { talk, globe };                       // for the tests in Chrome, and for a look with the inspector

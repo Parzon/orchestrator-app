@@ -123,6 +123,7 @@ export async function world({ settings = {}, storage = new Storage(), outbox = n
   await settle();
   made.frames = async (values, count = 1) => { for (let i = 0; i < count; i += 1) { clock.time += 32; made.talk.heard({ probability: 0, event: null, ...values }); } await settle(); };
   made.speak = async (event = "end") => { await made.frames({ event: "begin" }); await made.frames({ probability: 0.9 }, 10); await made.frames({ event, samples: new Float32Array(16000) }); };
+  made.begin = async () => { void made.talk.press(); made.talk.keepOn(); await settle(); };           // a tap
   made.hold = async () => { await made.talk.press(); clock.time += 1500; made.talk.release(); await settle(); };
   return made;
 }

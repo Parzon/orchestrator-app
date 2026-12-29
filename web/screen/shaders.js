@@ -6,7 +6,7 @@ precision highp float;
 uniform vec2 screen;      // pixels
 uniform vec3 place;       // middle x, y and radius, in pixels
 uniform vec3 color;
-uniform float strength;   // of everything, for the night`;
+uniform float small;      // 0: large in the middle, near 1: the button`;
 
 const SOUND = `
 uniform sampler2D sound;  // across: 32 bands; down: the last 1.5 seconds, newest at \`newest\`
@@ -51,7 +51,7 @@ void globe() {
   float edge = pow(1. - abs(clamp(p.z, -1., 1.)), 3.);
   light = 0.07 + depth * depth * 0.62 + edge * 0.22 + level * (0.35 + depth * 0.6) + wave * 0.4;
   hot = clamp(level * 1.1 - 0.15 + wave * 0.4, 0., 0.85);
-  show(p, 0.017 + 0.008 * where.w + level * 0.012);
+  show(p, (0.017 + 0.008 * where.w + level * 0.012) * (1. + small * 2.1));
 }
 
 void field() {
@@ -62,7 +62,7 @@ void field() {
   vec3 p = lean(vec3(cos(where.x) * distance_, level * 0.34 * (1. - out_ * 0.4), sin(where.x) * distance_), tilt + 0.12);
   light = level * level * (1. - out_) * 0.95 * (1. - calm);
   hot = level * 0.35;
-  show(p, 0.013 + level * 0.012);
+  show(p, (0.013 + level * 0.012) * (1. + small));
 }
 
 void agent() {
@@ -70,7 +70,7 @@ void agent() {
   vec3 p = lean(vec3(cos(angle) * where.y, 0., sin(angle) * where.y), tilt + 0.12);
   light = pow(1. - where.z, 2.2) * where.w * 1.3;
   hot = (1. - where.z) * 0.75;
-  show(p, 0.05 * (1. - where.z * 0.8));
+  show(p, 0.05 * (1. + small) * (1. - where.z * 0.8));
 }
 
 void main() { if (kind == 0) globe(); else if (kind == 1) field(); else agent(); }`;
@@ -81,7 +81,7 @@ in float hot;
 out vec4 pixel;
 void main() {
   float far = length(gl_PointCoord - 0.5) * 2.;
-  float dot_ = (1. - smoothstep(0.35, 1., far)) * light * strength;
+  float dot_ = (1. - smoothstep(0.35, 1., far)) * light;
   pixel = vec4(mix(color, vec3(1.), hot) * dot_, 0.);
 }`;
 
@@ -102,7 +102,7 @@ void main() {
 export const SCALE_FRAGMENT = `${HEAD}
 in float light;
 out vec4 pixel;
-void main() { pixel = vec4(color * light * strength, 0.); }`;
+void main() { pixel = vec4(color * light, 0.); }`;
 
 export const LIGHT_VERTEX = `#version 300 es
 in vec2 corner;
@@ -118,6 +118,6 @@ void main() {
   float inside = (1. - smoothstep(0.2, 1.02, far)) * (0.10 + energy * 0.16);
   float around = exp(-max(far - 0.9, 0.) * 2.3) * (0.055 + energy * 0.17);
   float rim = exp(-abs(far - 1.) * 42.) * (0.10 + energy * 0.22) * (0.65 - 0.35 * from.y / place.z / max(far, 0.001));
-  float light = (inside + around + rim) * strength;
+  float light = inside + around * (1. - small * 0.55) + rim;
   pixel = vec4(color * light + (noise(gl_FragCoord.xy) - 0.5) / 255., 1.);
 }`;

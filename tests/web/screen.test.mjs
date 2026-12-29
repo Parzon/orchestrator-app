@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { markdown } from "../../web/screen/markdown.js";
-import { Awake, isDark } from "../../web/screen/room.js";
+import { Awake } from "../../web/screen/awake.js";
 import { spokenShare } from "../../web/screen/view.js";
 import { isOwnVoice, newEntry, nextToSpeak } from "../../web/talk/entries.js";
 
@@ -40,12 +40,6 @@ test("the page asks nobody else for anything", () => {
     const found = [...readFileSync(new URL(name, WEB), "utf8").matchAll(/(?:src|href|url|fetch|import)\s*[=(:]?\s*["'(]*(https?:)?\/\/[\w.]+/g)];
     assert.deepEqual(found.map(([text]) => text), [], name);
   }
-});
-
-test("dark hours go over midnight", () => {
-  assert.deepEqual(["21:59", "22:00", "03:00", "06:59", "07:00"].map((time) => isDark(time, "22:00", "07:00")), [false, true, true, true, false]);
-  assert.deepEqual(["12:59", "13:00", "14:00"].map((time) => isDark(time, "13:00", "14:00")), [false, true, false]);
-  assert.equal(isDark("12:00", "00:00", "00:00"), false);
 });
 
 test("the screen is kept on again after the system let it go", async () => {

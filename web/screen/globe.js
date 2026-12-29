@@ -7,6 +7,7 @@ import { BANDS } from "../ear/spectrum.js";
 import * as shaders from "./shaders.js";
 
 const POINTS = 5200;
+const STRIDE = 3213;                                       // has no divisor in common with POINTS
 const FIELD = [120, 34];                                   // directions, distances
 const TRAIL = 40;
 const AGENTS = 5;
@@ -15,6 +16,7 @@ const ROWS = 48;
 const ROW_MS = 32;
 const COLORS = { ready: [79, 216, 238], hearing: [79, 216, 238], thinking: [238, 123, 240], speaking: [69, 224, 106], needs: [255, 176, 46], off: [112, 126, 138] };
 const TURNING = { ready: 0.1, hearing: 0.16, thinking: 0.55, speaking: 0.22, needs: 0, off: 0 };
+const FULL_AT = 130;                                       // CSS pixels of radius at which all points are drawn
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 const towards = (now, aim, speed, dt) => now + (aim - now) * Math.min(1, dt * speed);
@@ -45,9 +47,8 @@ export class Globe {
     this.color = COLORS.off.map((part) => part / 255);
     this.aim = { x: 0, y: 0, radius: 1 };
     this.at = null;
-    this.values = { turn: 0, shear: 0, gap: 0, inward: 1, energy: 0, shown: 0, passed: 0, size: 0.9, strength: 1 };
+    this.values = { turn: 0, shear: 0, gap: 0, inward: 1, energy: 0, shown: 0, passed: 0, size: 0.9 };
     this.progress = null;
-    this.strength = 1;
     this.ripples = [1, 1, 1, 1];
     this.bodies = new Map();
     this.sound = new Uint8Array(BANDS * ROWS);
@@ -111,7 +112,7 @@ export class Globe {
   place(x, y, radius, space) {
     this.aim = { x, y, radius };
     this.at ??= { ...this.aim };
-    this.reach = Math.max(0.25, Math.min(2.1, space / radius - 1.35));
+    this.reach = Math.max(0.25, Math.min(2.1, space / radius - 1.12));
   }
 
   setLook(look) { this.look = look; }
@@ -119,14 +120,14 @@ export class Globe {
   /** The scale around it: 0 to 1, or null to hide it. */
   setProgress(progress) { this.progress = progress; }
 
-  /** How bright everything is; low at night. */
-  setStrength(strength) { this.strength = strength; }
-
   /** Names of the agents at work now. */
   setAgents(names) {
     for (const name of names.slice(0, AGENTS)) if (!this.bodies.has(name)) this.bodies.set(name, { angle: this.bodies.size * 2.4, distance: 1.7, light: 0 });
     for (const [name, body] of this.bodies) body.gone = !names.includes(name);
   }
+
+  /** 0 when it is large, near 1 when it is the button: then fewer and relatively larger points are drawn. */
+  get small() { return Math.max(0, 1 - (this.at?.radius ?? FULL_AT) / FULL_AT); }
 
   /** A new piece of the answer. */
   pulse() { const oldest = this.ripples.indexOf(Math.max(...this.ripples)); if (this.ripples[oldest] >= 1) this.ripples[oldest] = 0; }
@@ -165,7 +166,6 @@ export class Globe {
     v.size = towards(v.size, this.look === "off" ? 0.86 : 1, 4 * speed, dt);
     v.shown = towards(v.shown, this.progress === null ? 0 : 1, 8 * speed, dt);
     if (this.progress !== null) v.passed = towards(v.passed, this.progress, this.progress < v.passed ? 30 : 12, dt);
-    v.strength = towards(v.strength, this.strength, 2 * speed, dt);
     this.color = this.color.map((part, i) => towards(part, COLORS[this.look][i] / 255, 5 * speed, dt));
     this.ripples = this.ripples.map((age) => Math.min(1, age + dt * 0.95));
     if (this.at) for (const key of ["x", "y", "radius"]) this.at[key] = towards(this.at[key], this.aim[key], 7 * speed, dt);
@@ -205,7 +205,7 @@ export class Globe {
       gl.uniform2f(places.screen, width, height);
       gl.uniform3f(places.place, at.x * scale, at.y * scale, at.radius * scale * v.size);
       gl.uniform3f(places.color, ...this.color);
-      gl.uniform1f(places.strength, v.strength);
+      gl.uniform1f(places.small, this.small);
     };
     gl.disable(gl.BLEND);
     this.use(this.light, common);
@@ -236,7 +236,7 @@ export class Globe {
     for (const [kind, name] of ["globe", "field", "agents"].entries()) {
       if (name === "agents" && !this.fillAgents()) continue;
       gl.uniform1i(places.kind, kind);
-      this.drawShape(this.shapes[name], gl.POINTS);
+      this.drawShape(this.shapes[name], gl.POINTS, name === "globe" ? (1 - this.small) ** 1.35 : 1);
     }
   }
 
@@ -255,16 +255,17 @@ export class Globe {
 
   use({ made, places }, common) { this.gl.useProgram(made); common(places); }
 
-  drawShape({ array, count }, how) { this.gl.bindVertexArray(array); this.gl.drawArrays(how, 0, count); }
+  drawShape({ array, count }, how, share = 1) { this.gl.bindVertexArray(array); this.gl.drawArrays(how, 0, Math.round(count * share)); }
 }
 
-/** Evenly spread points, each with a number of its own. */
+/** Evenly spread points, each with a number of its own. In an order in which the first few are spread evenly too. */
 function spherePoints() {
   const data = new Float32Array(POINTS * 4);
-  for (let i = 0; i < POINTS; i += 1) {
+  for (let place = 0; place < POINTS; place += 1) {
+    const i = (place * STRIDE) % POINTS;
     const y = 1 - ((i + 0.5) / POINTS) * 2;
     const ring = Math.sqrt(1 - y * y);
-    data.set([Math.cos(GOLDEN * i) * ring, y, Math.sin(GOLDEN * i) * ring, (i * 0.618034) % 1], i * 4);
+    data.set([Math.cos(GOLDEN * i) * ring, y, Math.sin(GOLDEN * i) * ring, (i * 0.618034) % 1], place * 4);
   }
   return data;
 }

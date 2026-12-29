@@ -70,7 +70,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 
 /* ---- the globe is the button ---- */
 #stage { flex: none; display: flex; flex-direction: column; align-items: center; transition: padding .4s; }
-#globe { width: var(--globe); height: var(--globe); border-radius: 50%; margin: calc(var(--globe) * .11) 0 calc(var(--globe) * .13); touch-action: none; }
+#globe { width: var(--globe); height: var(--globe); border-radius: 50%; margin: calc(var(--globe) * .11) 0 calc(var(--globe) * .16); touch-action: none; }
 #line { min-height: 3em; padding: 0 24px; max-width: 36ch; text-align: center; color: var(--now); font-size: 17px; line-height: 1.45; text-wrap: balance; transition: color .3s; }
 body.empty #talk { flex: 0 0 0; padding: 0; } body.empty #stage { flex: 1; justify-content: center; } body.empty { --globe: min(82vw, 48dvh, 460px); }
 .plain #globe { border: 1.5px solid var(--now); background: radial-gradient(circle, color-mix(in srgb, var(--now) 22%, transparent), transparent 70%); }

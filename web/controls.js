@@ -129,6 +129,7 @@ function connectTyping(talk) {
   const submit = () => { const { value } = text; if (!value.trim()) return; text.value = ""; fit(); void talk.type(value); };
   fit();
   text.addEventListener("input", fit);
+  text.addEventListener("focus", () => talk.messenger.wake());
   for (const kind of ["focus", "blur"]) text.addEventListener(kind, () => talk.changed());       // the globe makes room
   text.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } });
   $("form").addEventListener("submit", (event) => { event.preventDefault(); submit(); });

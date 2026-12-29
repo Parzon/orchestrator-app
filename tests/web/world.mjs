@@ -104,7 +104,9 @@ class FakeLink {
   async stopJob(id) { this.reach("stopJob", id); }
   async played(entry, n, event, device, atMs) { this.reach("played", entry.id, n, event, ...(atMs === undefined ? [] : [atMs])); }
   async claim(news) { this.reach("claim", news); return this.claims; }
-  async news(after) {
+  async wake() { this.calls.push(["wake"]); }
+  async news(after, session) {
+    this.newsFor = session;
     while (!this.items.some((item) => item.news > after)) { await new Promise((done) => this.waiting.push(done)); if (!this.there) throw new Unreachable(); }
     const items = this.items.filter((item) => item.news > after);
     return { items, last: Math.max(...items.map((item) => item.news)) };

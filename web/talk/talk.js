@@ -134,6 +134,7 @@ export class Talk {
     if (this.take) return;
     this.hint = null;
     this.empties = 0;
+    this.messenger.wake();
     const wasListening = this.running && this.ears.isOpen;
     this.cutShort();
     const take = this.begin("hold");
@@ -240,7 +241,7 @@ export class Talk {
   /** Every 32 ms, from the ears. */
   heard({ probability, event, samples }) {
     const { take } = this;
-    if (event === "begin") { this.begin("free", this.held ?? this.speaker.hold()); this.changed(); return; }
+    if (event === "begin") { this.messenger.wake(); this.begin("free", this.held ?? this.speaker.hold()); this.changed(); return; }
     if (event === "nothing") { this.take = null; if (take?.over) this.goOn(take.over); this.changed(); return; }
     if (event === "end" || event === "full") {
       this.take = null;

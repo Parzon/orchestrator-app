@@ -96,8 +96,12 @@ export class Link {
     return response.ok || response.status === 404;
   }
 
-  async news(after) {
-    const { items = [], last = after } = await this.json(`/api/news?after=${after}&wait=${WAIT_SECONDS}`, { within: WAIT_SECONDS * 1000 + SLACK_MS });
+  /** The owner is about to speak: the model may read its instructions meanwhile. It saves seconds, and nothing depends
+      on it. */
+  async wake() { try { await this.post("/api/wake", {}); } catch { /* an older orchestrator, or no connection */ } }
+
+  async news(after, session) {
+    const { items = [], last = after } = await this.json(`/api/news?after=${after}${session ? `&session=${session}` : ""}&wait=${WAIT_SECONDS}`, { within: WAIT_SECONDS * 1000 + SLACK_MS });
     return { items, last };
   }
 

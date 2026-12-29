@@ -7,6 +7,7 @@ import { toWav } from "../ear/wav.js";
 import { FRESH_MS, absorb, entryOfResult, entryOfTurn, isForUs, isSettled } from "./entries.js";
 import { Unreachable } from "../link.js";
 
+const WAKE_AGAIN_MS = 10_000;
 const LOOK_AGAIN_MS = [500, 1000, 2000, 4000];
 
 export class Messenger {
@@ -20,6 +21,7 @@ export class Messenger {
     this.awake = true;
     this.following = new Set();
     this.failures = 0;
+    this.wokeAt = -Infinity;
   }
 
   /** What was not delivered before the app was closed. */
@@ -125,7 +127,7 @@ export class Messenger {
         await this.whenOnline();
         const asked = this.clock.now();
         try {
-          const { items, last } = await this.link.news(this.keep.newsSeen());
+          const { items, last } = await this.link.news(this.keep.newsSeen(), this.keep.sessionNow());
           for (const item of items) this.takeNews(item);
           this.keep.sawNews(last);
           if (this.clock.now() - asked < 1000) await this.clock.sleep(1500);      // a server that does not wait
@@ -148,9 +150,17 @@ export class Messenger {
   setAwake(awake) {
     this.awake = awake;
     if (!awake) return;
+    this.wake();
     void this.catchUp();
     void this.watchNews();
     void this.sendKept();
+  }
+
+  /** Words will come soon. */
+  wake() {
+    if (!this.online || this.clock.now() - this.wokeAt < WAKE_AGAIN_MS) return;
+    this.wokeAt = this.clock.now();
+    void this.link.wake();
   }
 
   lost({ why }) {

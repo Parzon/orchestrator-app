@@ -32,6 +32,7 @@ class Received:
     addressed: list[str] = field(default_factory=list)
     """The agents that words were sent to directly."""
     played: list[tuple[str, int, str]] = field(default_factory=list)
+    woken: int = 0
     confirmed: list[tuple[str, bool]] = field(default_factory=list)
     stopped: list[str] = field(default_factory=list)
 

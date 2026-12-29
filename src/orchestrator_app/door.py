@@ -142,6 +142,10 @@ class _Handler(BaseHTTPRequestHandler):
             query = dict(parse_qsl(url.query))
             self._json(pretend.say(given["text"], query.get("key", ""), query.get("agent", "")), 201)
             return
+        if url.path == "/api/wake":
+            pretend.received.woken += 1
+            self._json({})
+            return
         found = _TURN.fullmatch(url.path)
         if not found or not found[3]:
             raise RefusedError(404, "nothing is taken at this address")

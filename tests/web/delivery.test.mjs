@@ -158,6 +158,18 @@ test("the link: errors in words, a proxy without its service is no connection", 
   assert.deepEqual(await answering(200, '{"remembers_keys":true}').health(), { wrong: null, remembers: true });
 });
 
+test("the orchestrator is woken when words are coming, not oftener than every ten seconds, and never needed", async () => {
+  const made = await world();
+  assert.equal(made.link.named("wake").length, 1, "the app has come to the front");
+  await made.hold();
+  assert.equal(made.link.named("wake").length, 1);
+  await made.clock.pass(11_000);
+  await made.talk.press();
+  assert.equal(made.link.named("wake").length, 2);
+  await answering(404, "{}").wake();
+  await new Link(async () => { throw new TypeError("Load failed"); }).wake();
+});
+
 test("a door that wants a login: words and turns are kept, and nobody keeps knocking", async () => {
   const first = await world();
   await first.hold();

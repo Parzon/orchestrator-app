@@ -26,7 +26,7 @@ export class Card {
     this.fill(member);
     if (card.open) return;
     this.openedAt = this.clock.now();
-    if (innerWidth >= 900) card.show(); else card.showModal();
+    if (matchMedia("(min-width: 1280px) and (min-height: 700px)").matches) card.show(); else card.showModal();
   }
 
   /** The agents have changed: what is open follows. */

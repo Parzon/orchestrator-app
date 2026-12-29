@@ -42,7 +42,7 @@ body.home #globe { left: calc(var(--home-x, 50vw) - var(--home-globe) / 2); top:
 #card h3 { margin: 18px 0 4px; font-size: 15px; font-weight: 400; color: var(--dim); }
 #card-results { list-style: none; padding: 0; } #card-results li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 16px; } #card-results .asked { color: var(--dim); font-size: 14.5px; }
 
-@media (min-width: 900px) and (min-height: 560px) {
+@media (min-width: 1280px) and (min-height: 700px) {
   :root { --home-globe: min(330px, 40dvh); }
   #home { position: relative; padding: 0; } #ring { position: absolute; inset: 24px 0; margin: 0; }
   #facts { position: absolute; z-index: 1; left: 56px; top: 44px; width: 340px; padding: 0; pointer-events: none; } #title { font-size: 36px; line-height: 1.22; text-wrap: balance; } #summary { margin: 12px 0 0; font-size: 18px; line-height: 1.5; }
@@ -53,5 +53,5 @@ body.home #globe { left: calc(var(--home-x, 50vw) - var(--home-globe) / 2); top:
   #card[open] { position: fixed; inset: 50% 44px auto auto; transform: translateY(-50%); width: 300px; overflow-x: hidden; max-height: 80dvh; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: come .3s ease-out; }
 }
 @media (max-height: 700px) { :root { --home-globe: 116px; } #title { font-size: 23px; } #summary { font-size: 15px; } #ring { margin: 6px 0 4px; } #lines button { min-height: 40px; padding: 8px 0; } #details { min-height: 36px; } }
-@media (max-height: 500px) and (max-width: 899px) { #lines, #details { display: none; } }
+@media (max-height: 500px) { #lines, #details { display: none; } }
 @media (max-width: 359px) { :root { --home-globe: 96px; } #title { font-size: 20px; } #summary { font-size: 14px; } .name { font-size: 14px; } .name.working, .name.needs, .name.broken { font-size: 15px; } #middle { font-size: 14px; } #lines button { font-size: 14.5px; } }

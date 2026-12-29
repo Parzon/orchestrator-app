@@ -5,6 +5,8 @@ import { levelOf } from "./ear/listener.js";
 import { bandsOf } from "./ear/spectrum.js";
 
 const LOOK = 512;
+const ECHO_MS = 700;                      // so long after a sound its echo can still come out of the microphone: the way
+                                          // through a Bluetooth speaker, and frames that a busy device handles late
 
 /** The samples and rate of a WAV file with 16-bit samples. Throws if it is something else. */
 export function readWav(buffer) {
@@ -26,8 +28,10 @@ export function readWav(buffer) {
 }
 
 export class Mouth {
-  constructor(element, { silence }) {
+  constructor(element, { silence, now = () => performance.now() }) {
     this.element = element;
+    this.now = now;
+    this.tail = { until: 0, level: 0 };
     this.silence = silence;
     this.sound = null;
     this.unlocked = false;
@@ -51,6 +55,7 @@ export class Mouth {
     const over = new Promise((resolve) => {
       this.finish = (how) => {
         if (this.sound !== sound) return;
+        this.tail = { until: this.now() + ECHO_MS, level: this.loudest() };
         this.sound = null;
         this.element.onended = this.element.onerror = null;
         this.element.pause();
@@ -88,8 +93,20 @@ export class Mouth {
     return samples.subarray(from, from + Math.round((LOOK * rate) / 16000));
   }
 
-  /** How loud the voice is at this moment, or null when nothing is played. */
-  get level() { return this.isPlaying ? levelOf(this.piece()) : null; }
+  /** The loudest moment of what was played in the last ECHO_MS. */
+  loudest() {
+    const { rate, samples } = this.sound;
+    const end = Math.floor(this.element.currentTime * rate) + LOOK;
+    let level = 0;
+    for (let from = Math.max(0, end - Math.round((ECHO_MS / 1000) * rate)); from < Math.min(end, samples.length); from += LOOK) level = Math.max(level, levelOf(samples.subarray(from, from + LOOK)));
+    return level;
+  }
+
+  /** How loud an echo of the answer may be now, or null when there can be none any more. */
+  get level() {
+    const tail = this.now() < this.tail.until ? this.tail.level : null;
+    return this.isPlaying ? Math.max(this.loudest(), tail ?? 0) : tail;
+  }
 
   get bands() { return this.isPlaying ? bandsOf(this.piece(), this.sound.rate) : null; }
 }

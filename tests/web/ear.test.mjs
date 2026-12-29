@@ -8,7 +8,7 @@ import { readTensors } from "../../web/ear/net.js";
 import { Resampler } from "../../web/ear/resample.js";
 import { BANDS, bandsOf } from "../../web/ear/spectrum.js";
 import { toWav } from "../../web/ear/wav.js";
-import { readWav } from "../../web/mouth.js";
+import { Mouth, readWav } from "../../web/mouth.js";
 import { FRAME, frames, join, levelOf, louder, mix, net, pink, silence, speech } from "./sound.mjs";
 
 const tone = (hertz, rate, seconds) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin((2 * Math.PI * hertz * i) / rate) * 0.5);
@@ -143,6 +143,18 @@ test("the owner who speaks over the answer is heard, with the first word", () =>
   assert.ok(end.samples.length / 16000 > speech("interrupt").length / 16000 - 0.1);
 });
 
+test("an owner who answers at once, while an echo is still possible, keeps the first word", () => {
+  const listener = new Listener(net());
+  listener.watch();
+  const [first] = frames(speech("interrupt"));
+  let begun = null;
+  [...frames(join(speech("interrupt"), silence(2)))].forEach((frame, i) => {
+    const { event } = listener.hear(frame, i < 22 ? 0.1 : null);         // 700 ms of possible echo
+    if (event === "begin") begun = listener.take[0];
+  });
+  assert.deepEqual(begun, first);
+});
+
 test("the guard learns again after it was fooled", () => {
   const guard = new EchoGuard();
   for (let i = 0; i < 60; i += 1) guard.next({ probability: 0.9, heard: 0.01, playing: 0.1 });
@@ -160,4 +172,21 @@ test("a hold keeps everything, a touch keeps nothing", () => {
   listener.hear(new Float32Array(FRAME));
   assert.equal(listener.finish(), null);
   assert.equal(listener.finish(), null);
+});
+
+test("the echo of a sentence is expected for a while after its end", async () => {
+  let now = 0;
+  const element = { currentTime: 0, paused: true, async play() { this.paused = false; }, pause() { this.paused = true; } };
+  const mouth = new Mouth(element, { silence: new ArrayBuffer(0), now: () => now });
+  assert.equal(mouth.level, null);
+  const played = mouth.play(toWav(join(tone(300, 16000, 1), silence(0.3))));
+  await Promise.resolve();
+  element.currentTime = 1.2;
+  assert.ok(mouth.level > 0.3, "in a pause between two words the last word still comes back");
+  element.onended();
+  assert.equal(await played, "ended");
+  now = 600;
+  assert.ok(mouth.level > 0.3);
+  now = 800;
+  assert.equal(mouth.level, null);
 });

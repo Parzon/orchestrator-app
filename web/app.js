@@ -34,7 +34,7 @@ const changed = () => {                                             // many chan
 };
 
 const ears = new Ears({
-  playing: () => mouth.level,
+  playing: () => (talk.settings.interrupt ? mouth.level : null),      // otherwise the microphone was closed until now
   on: { heard: (frame) => { ears.level = frame.level; talk.heard(frame); }, lost: () => talk.earsLost() },
 });
 const talk = new Talk({ ears, mouth, link, outbox, clock, keep, device, changed, newKey });

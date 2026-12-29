@@ -77,7 +77,15 @@ class FakeLink {
   }
   async update(id, values) { const turn = this.turns.get(id); this.turns.set(id, { ...turn, ...values, version: turn.version + 1 }); this.wake(); await settle(); }
   wake() { for (const done of this.waiting.splice(0)) done(); }
-  async sound(id, n) { this.reach("sound", id, n); return `${id}/${n}`; }
+  async sound(id, n) {
+    this.reach("sound", id, n);
+    while (!this.turns.get(id).sounds[n]) {
+      if (this.turns.get(id).sounds_complete) throw new Error("there is no such sound");
+      await new Promise((done) => this.waiting.push(done));
+      if (!this.there) throw new Unreachable(this.why);
+    }
+    return `${id}/${n}`;
+  }
   async confirm(id, question, yes) { this.reach("confirm", id, question, yes); await this.update(id, { state: "working", confirm: null }); return { ...this.turns.get(id) }; }
   async stop(id) { this.reach("stop", id); }
   async stopJob(id) { this.reach("stopJob", id); }

@@ -96,7 +96,7 @@ class _Handler(BaseHTTPRequestHandler):
         after, wait = int(query.get("after", 0)), min(float(query.get("wait", 0)), 20.0)
         found = _TURN.fullmatch(url.path)
         if found and found[4] is not None:
-            self._send(200, "audio/wav", pretend.sound(found[2], int(found[4])))
+            self._send(200, "audio/wav", pretend.sound(found[2], int(found[4]), wait))
         elif found:
             self._json(pretend.view(found[2], after, wait))
         elif url.path == "/api/news":

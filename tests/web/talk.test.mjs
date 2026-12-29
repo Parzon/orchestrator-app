@@ -44,6 +44,15 @@ test("the words are done long before their sounds: they are still played", async
   }
 });
 
+test("the first sound is asked for before it exists, and once", async () => {
+  const { hold, link, mouth } = await world();
+  await hold();
+  assert.deepEqual(link.named("sound"), [["sound", "t1", 0]]);
+  await link.update("t1", { heard: "x", ...answer("One.") });
+  assert.deepEqual(mouth.played, ["t1/0"]);
+  assert.equal(link.named("sound").length, 1);
+});
+
 test("a tap starts and the next tap sends", async () => {
   const { talk, link } = await world();
   void talk.press();

@@ -57,8 +57,10 @@ function showLeave() {
 function connectGlobe(talk) {
   const globe = $("globe");
   let down = null;
+  let touchedAt = -Infinity;
   const start = () => { if (talk.take) { talk.finish(); return null; } void talk.press(); return { at: performance.now() }; };
   const end = () => {
+    touchedAt = performance.now();
     if (!down) return;
     const { at, leaving } = down;
     down = null;
@@ -68,6 +70,7 @@ function connectGlobe(talk) {
   };
   globe.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    touchedAt = performance.now();
     try { globe.setPointerCapture(event.pointerId); } catch { /* the finger is gone already */ }
     down = start();
   });
@@ -83,7 +86,7 @@ function connectGlobe(talk) {
   globe.addEventListener("pointercancel", end);
   globe.addEventListener("contextmenu", (event) => event.preventDefault());
   globe.addEventListener("click", (event) => {                        // a screen reader or the Enter key: no pointer
-    if (event.detail !== 0) return;
+    if (event.detail !== 0 || performance.now() - touchedAt < 1500) return;      // or the click that follows a touch
     if (talk.take) talk.finish(); else { void talk.press(); talk.keepOn(); }
   });
 }

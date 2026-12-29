@@ -114,6 +114,12 @@ def test_hold_speak_and_hear_the_answer(start, pretend):
     assert "Microphone open" in chrome.run("document.getElementById('mic').innerText")
     time.sleep(len(speech("today")) / RATE + 0.3)
     chrome.up()
+    chrome.run(
+        "document.getElementById('globe').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })), 1"
+    )
+    assert (
+        chrome.run(f"{TALK}.take") is None
+    )  # some browsers send a click after a touch: it must not begin a second one
     chrome.until(f"{TALK}.speaker.isSpeaking")
     assert chrome.run(f"{TALK}.ears.isOpen") is False
     chrome.until("orchestratorApp.globe.loud > 0.02")  # the globe shows the voice that is played

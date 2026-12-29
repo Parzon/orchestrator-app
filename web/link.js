@@ -59,8 +59,9 @@ export class Link {
     return this.json(`/api/turns/${id}?after=${version}&wait=${version ? TURN_WAIT_SECONDS : 0}`, { within: TURN_WAIT_SECONDS * 1000 + SLACK_MS });
   }
 
+  /** One sentence. It may be asked for before it exists: the orchestrator answers as soon as it does. */
   async sound(id, n) {
-    const response = await this.ask(`/api/turns/${id}/sounds/${n}`);
+    const response = await this.ask(`/api/turns/${id}/sounds/${n}?wait=${WAIT_SECONDS}`, { within: WAIT_SECONDS * 1000 + SLACK_MS });
     if (!response.ok) throw new Error("This sentence could not be spoken.");
     try { return await response.arrayBuffer(); } catch { throw new Unreachable(whyLost()); }
   }

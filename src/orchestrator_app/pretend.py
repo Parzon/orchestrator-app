@@ -87,9 +87,15 @@ class Pretend:
             self._changed.wait_for(lambda: turn["version"] > after, timeout=wait)
             return json.loads(json.dumps(turn))  # type: ignore[no-any-return]
 
-    def sound(self, turn_id: str, number: int) -> bytes:
-        """The WAV file of one sentence. Raises UnknownError."""
-        sounds = self.view(turn_id)["sounds"]
+    def sound(self, turn_id: str, number: int, wait: float = 0.0) -> bytes:
+        """The WAV file of one sentence, as soon as it is there. Raises UnknownError when it does not come in time."""
+        self.view(turn_id)
+        with self._changed:
+            turn = self._turns[turn_id]
+            self._changed.wait_for(
+                lambda: number < len(turn["sounds"]) or turn["sounds_complete"], timeout=wait
+            )
+            sounds = list(turn["sounds"])
         if number >= len(sounds):
             raise UnknownError("there is no sound with this number")
         return (self._folder / "sounds" / self._script["sounds"][sounds[number]["text"]]["file"]).read_bytes()

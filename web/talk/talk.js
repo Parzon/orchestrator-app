@@ -211,6 +211,7 @@ export class Talk {
   // ---- the orchestrator answers ----
 
   moved(before, after) {
+    if (!before.id) this.speaker.expect(after);
     if (!before.heard && after.heard) this.heardWords(after);
     if (wasNothing(after)) this.wasEmpty(after);
     void this.speaker.go();

@@ -102,7 +102,10 @@ export class DemoLink {
     return structuredClone(seen);
   }
 
-  async sound(id, n) { return (await fetch(new URL(`sounds/${this.turns.get(id).sounds[n].file}`, this.where))).arrayBuffer(); }
+  async sound(id, n) {
+    await this.until(() => this.turns.get(id).sounds[n]);
+    return (await fetch(new URL(`sounds/${this.turns.get(id).sounds[n].file}`, this.where))).arrayBuffer();
+  }
 
   async confirm(id, question, yes) {
     const turn = this.turns.get(id);

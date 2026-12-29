@@ -91,6 +91,9 @@ export class Speaker {
     if (entry?.sounds.some((sound) => sound.n === n)) void this.bytesOf(entry, n);
   }
 
+  /** The turn has just begun and will be spoken: ask for its first sound now. It saves one way to the server and back. */
+  expect(entry) { if (entry.aloud && entry.id) void this.bytesOf(entry, 0); }
+
   /** The sound as bytes, or null when it cannot be had. */
   bytesOf(entry, n) {
     const name = `${entry.id}/${n}`;

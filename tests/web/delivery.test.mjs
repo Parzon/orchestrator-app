@@ -4,7 +4,7 @@ import { faceOf } from "../../web/talk/face.js";
 import { Link, Unreachable } from "../../web/link.js";
 import { answer, settle, world } from "./world.mjs";
 
-const gone = async ({ link }) => { link.there = false; link.wake(); await settle(); };
+const gone = async ({ link }) => { link.there = false; link.release(); await settle(); };
 const back = async ({ link, clock }) => { link.there = true; await clock.pass(5000); };
 
 test("words said without a connection are kept and go out by themselves when it returns", async () => {

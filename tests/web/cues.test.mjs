@@ -192,7 +192,7 @@ test("hands-free: the microphone closes under the working sound, listens again w
 test("a result has its sound before the voice; a failure has two low notes, once", async () => {
   const made = await world();
   made.link.items = [made.link.begin({ kind: "work", news: 1, ...answer("Ready.", "Done.") })];
-  made.link.wake();
+  made.link.release();
   await settle();
   await made.mouth.end();
   assert.deepEqual(made.cues.played, ["news"]);

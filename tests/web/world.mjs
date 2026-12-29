@@ -88,8 +88,8 @@ class FakeLink {
     while (this.turns.get(id).version <= version) { await new Promise((done) => this.waiting.push(done)); if (!this.there) throw new Unreachable(); }
     return { ...this.turns.get(id) };
   }
-  async update(id, values) { const turn = this.turns.get(id); this.turns.set(id, { ...turn, ...values, version: turn.version + 1 }); this.wake(); await settle(); }
-  wake() { for (const done of this.waiting.splice(0)) done(); }
+  async update(id, values) { const turn = this.turns.get(id); this.turns.set(id, { ...turn, ...values, version: turn.version + 1 }); this.release(); await settle(); }
+  release() { for (const done of this.waiting.splice(0)) done(); }
   async sound(id, n) {
     this.reach("sound", id, n);
     while (!this.turns.get(id).sounds[n]) {
@@ -112,7 +112,7 @@ class FakeLink {
     return { items, last: Math.max(...items.map((item) => item.news)) };
   }
   async health() { return { wrong: this.there ? null : this.why, remembers: this.remembers }; }
-  hurry() { this.calls.push(["hurry"]); this.wake(); }
+  hurry() { this.calls.push(["hurry"]); this.release(); }
 }
 
 class Storage { constructor() { this.values = {}; } getItem(name) { return this.values[name] ?? null; } setItem(name, value) { this.values[name] = value; } }

@@ -475,7 +475,7 @@ test("a result of slow work waits its turn, is claimed, and is read once", async
   await made.link.update("t1", { heard: "x", ...answer("One.") });
   const result = made.link.begin({ kind: "work", heard: "compare", news: 7, ...answer("Ready.") });
   made.link.items = [result];
-  made.link.wake();
+  made.link.release();
   await settle();
   assert.deepEqual(made.mouth.played, ["t1/0"], "not into the answer");
   await made.mouth.end();
@@ -489,7 +489,7 @@ test("a result does not speak while an answer is awaited, and stands last on the
   await made.hold();
   await made.link.update("t1", { heard: "x", state: "working" });
   made.link.items = [made.link.begin({ kind: "work", news: 1, at: new Date(made.clock.now() - 3_600_000).toISOString(), ...answer("Ready.") })];
-  made.link.wake();
+  made.link.release();
   await settle();
   assert.equal(made.mouth.played.length, 0);
   assert.equal(made.talk.list.last.text, "Ready.");
@@ -504,7 +504,7 @@ test("an answer that somebody else asked for is neither read out nor shown; our 
   await made.link.update("t1", { heard: "x", ...answer("One.") });
   await made.mouth.end();
   made.link.items = [made.link.begin({ kind: "turn", session: "a-test", news: 1, heard: "what time is it", ...answer("It is nine.") }), made.link.begin({ kind: "turn", session, news: 2, heard: "and?", ...answer("Two.") })];
-  made.link.wake();
+  made.link.release();
   await settle();
   await made.clock.pass(1000);
   assert.deepEqual(made.mouth.played, ["t1/0", "t3/0"]);
@@ -515,7 +515,7 @@ test("an answer that somebody else asked for is neither read out nor shown; our 
 test("results from days ago are shown to a new device, not read out", async () => {
   const made = await world();
   made.link.items = [made.link.begin({ kind: "work", news: 1, at: new Date(made.clock.now() - 48 * 3_600_000).toISOString(), ...answer("Old.") })];
-  made.link.wake();
+  made.link.release();
   await settle();
   assert.equal(made.talk.list.last.text, "Old.");
   assert.equal(made.mouth.played.length, 0);
@@ -525,7 +525,7 @@ test("a result that another device has claimed is shown, not read", async () => 
   const made = await world();
   made.link.claims = false;
   made.link.items = [made.link.begin({ kind: "work", news: 1, ...answer("Ready.") })];
-  made.link.wake();
+  made.link.release();
   await settle();
   assert.equal(made.mouth.played.length, 0);
   assert.equal(made.talk.list.last.text, "Ready.");
@@ -537,7 +537,7 @@ test("a result arrives while the owner presses the globe: the microphone stays o
   const { sound: real } = made.link;
   made.link.sound = async (...given) => { await new Promise((done) => { arrive = done; }); return real.apply(made.link, given); };
   made.link.items = [made.link.begin({ kind: "work", news: 1, ...answer("Ready.") })];
-  made.link.wake();
+  made.link.release();
   await settle();
   await made.talk.press();
   arrive();

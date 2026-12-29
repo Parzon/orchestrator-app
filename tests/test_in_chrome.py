@@ -220,14 +220,21 @@ localStorage.setItem('settings', JSON.stringify({ free: true, interrupt: true })
 """
 
 
-def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend):
-    chrome = start(1.0, "today", 25.0, before=RAW_ECHO)
+# a phone that is busy with something else: the page gets no time for most of a second, again and again
+BUSY = "setInterval(() => { const end = performance.now() + %d; while (performance.now() < end); }, %d);"
+
+
+@pytest.mark.parametrize("busy", ["", BUSY % (300, 400), BUSY % (900, 1100)], ids=["idle", "busy", "very busy"])
+def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend, busy):
+    """The worst thing that can happen in hands-free. No echo cancelling at all, and a page that is always late."""
+    chrome = start(1.0, "today", 60.0, before=RAW_ECHO)
     chrome.tap("#globe")
-    chrome.until(f"{TALK}.speaker.isSpeaking && {TALK}.ears.isOpen")
-    chrome.until("echoes >= 2 && orchestratorApp.talk.ears.level > 0.01")
-    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'")
-    assert len(pretend.received.speech) == 1
+    chrome.until(f"{TALK}.speaker.isSpeaking && {TALK}.ears.isOpen", 30)
+    chrome.run(f"{busy} 1")
+    chrome.until("echoes >= 2 && orchestratorApp.talk.ears.level > 0.01", 30)
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'", 40)
     assert played_twice(pretend)
+    assert len(pretend.received.speech) == 1
 
 
 def test_a_touch_interrupts_and_listens(start, pretend):

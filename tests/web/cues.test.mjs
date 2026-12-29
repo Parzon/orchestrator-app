@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Cues } from "../../web/cue/cues.js";
 import { CUES, breathOf, breathTone, toneOf, workingSound } from "../../web/cue/tones.js";
 import { BANDS, bandsOf } from "../../web/ear/spectrum.js";
-import { Listener } from "../../web/ear/listener.js";
+import { Listener, OWN_SOUND } from "../../web/ear/listener.js";
 import { frames, join, levelOf, mix, net, silence, speech } from "./sound.mjs";
 import { Clock, answer, settle, sound, world } from "./world.mjs";
 
@@ -46,12 +46,12 @@ test("the listening sound in the microphone is not taken for a voice", () => {
   const listener = new Listener(net());
   listener.record();
   let ms = 0;
-  for (const frame of frames(join(toneOf("listening", RATE), silence(1)))) { listener.hear(frame, ms < 390 ? 0.1 : null); ms += 32; }
+  for (const frame of frames(join(toneOf("listening", RATE), silence(1)))) { listener.hear(frame, ms < 390 ? OWN_SOUND : null); ms += 32; }
   assert.ok(listener.surest < 0.15, `${listener.surest}: a recording with only this sound must count as empty`);
   const waiting = new Listener(net());
   waiting.watch();
   ms = 0;
-  for (const frame of frames(join(toneOf("again", RATE), silence(2)))) { assert.equal(waiting.hear(frame, ms < 340 ? 0.1 : null).event, null); ms += 32; }
+  for (const frame of frames(join(toneOf("again", RATE), silence(2)))) { assert.equal(waiting.hear(frame, ms < 340 ? OWN_SOUND : null).event, null); ms += 32; }
   const spoken = new Listener(net());
   spoken.record();
   const words = speech("kitchen");

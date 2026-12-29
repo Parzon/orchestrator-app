@@ -124,6 +124,16 @@ test("the answer does not interrupt itself, even without any echo cancelling", (
   }
 });
 
+test("an echo that comes late, after a silent beginning, is still an echo", () => {
+  const answer = join(speech("kitchen"), silence(0.3), speech("interrupt"));
+  for (const late of [0.05, 0.25, 0.45]) {
+    const played = levels(join(answer, silence(1)));
+    const heard = mix(join(silence(late), louder(answer, 0.6), silence(1 - late)), pink(2), 0.002);
+    const loudestBefore = (i) => Math.max(...played.slice(Math.max(0, i - 22), i + 2));
+    assert.deepEqual(hear(heard, { playing: (i) => (i < played.length ? loudestBefore(i) : null) }).map(({ at }) => at), [], `${late} s late`);
+  }
+});
+
 test("the owner who speaks over the answer is heard, with the first word", () => {
   const answer = join(speech("kitchen"), silence(0.2), speech("kitchen"), silence(0.2), speech("kitchen"));
   const playing = levels(answer);
@@ -158,9 +168,9 @@ test("an owner who answers at once, while an echo is still possible, keeps the f
 test("the guard learns again after it was fooled", () => {
   const guard = new EchoGuard();
   for (let i = 0; i < 60; i += 1) guard.next({ probability: 0.9, heard: 0.01, playing: 0.1 });
-  assert.ok(guard.share < 0.35);
+  assert.ok(Math.abs(guard.share - 0.1) < 0.01);
   guard.forget();
-  assert.equal(guard.share, 0.35);
+  assert.equal(guard.share, null);
 });
 
 test("a hold keeps everything, a touch keeps nothing", () => {
@@ -174,19 +184,36 @@ test("a hold keeps everything, a touch keeps nothing", () => {
   assert.equal(listener.finish(), null);
 });
 
-test("the echo of a sentence is expected for a while after its end", async () => {
+test("an echo is judged by what was in the air when it was heard, however late the page gets to it", async () => {
+  let now = 1000;
+  const element = { currentTime: 0, paused: true, async play() { this.paused = false; }, pause() { this.paused = true; } };
+  const mouth = new Mouth(element, { silence: new ArrayBuffer(0), now: () => now });
+  assert.equal(mouth.levelAt(now), null);
+  const played = mouth.play(toWav(join(tone(300, 16000, 1), silence(2))));
+  await Promise.resolve();
+  now = 9000;                                                                  // the page slept, and wakes up long after
+  element.currentTime = 3;
+  assert.ok(mouth.levelAt(1500) > 0.3, "in the middle of the word");
+  assert.ok(mouth.levelAt(2600) > 0.3, "0.6 s after it, the last word still comes back");
+  assert.ok(mouth.levelAt(3000) < 0.01, "in the silence at the end of the sentence no echo is expected");
+  assert.equal(mouth.levelAt(900), null, "before it began");
+  now = 4000;
+  element.onended();
+  assert.equal(await played, "ended");
+  assert.notEqual(mouth.levelAt(4500), null);
+  assert.equal(mouth.levelAt(4800), null);
+  assert.ok(mouth.levelAt(1500) > 0.3, "and what was true stays true");
+});
+
+test("held and taken up again: the pause is silent", async () => {
   let now = 0;
   const element = { currentTime: 0, paused: true, async play() { this.paused = false; }, pause() { this.paused = true; } };
   const mouth = new Mouth(element, { silence: new ArrayBuffer(0), now: () => now });
-  assert.equal(mouth.level, null);
-  const played = mouth.play(toWav(join(tone(300, 16000, 1), silence(0.3))));
+  void mouth.play(toWav(tone(300, 16000, 4)));
   await Promise.resolve();
-  element.currentTime = 1.2;
-  assert.ok(mouth.level > 0.3, "in a pause between two words the last word still comes back");
-  element.onended();
-  assert.equal(await played, "ended");
-  now = 600;
-  assert.ok(mouth.level > 0.3);
-  now = 800;
-  assert.equal(mouth.level, null);
+  now = 1000; element.currentTime = 1; mouth.pause();
+  now = 5000; mouth.resume();
+  await Promise.resolve();
+  assert.equal(mouth.levelAt(3000), null);
+  assert.ok(mouth.levelAt(5200) > 0.3);
 });

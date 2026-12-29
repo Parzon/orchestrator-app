@@ -247,7 +247,9 @@ test("he speaks over the answer: it is held at once, and ends when the words wer
   assert.deepEqual(options.over, { key: made.talk.list.withId("t1").key, id: "t1", n: 0, atMs: 700 });
   await made.link.update("t2", { heard: "no, tell me about tomorrow", event: "sent", state: "thinking" });
   assert.equal(made.mouth.held, true, "nothing is known yet");
-  await made.link.update("t2", { event: "working", state: "working" });
+  await made.link.update("t2", { event: "working", state: "thinking", steps: [{ agent: "voice", state: "working" }] });
+  assert.equal(made.mouth.held, true, "nor now: the Captain thinks about it");
+  await made.link.update("t2", { event: "working", state: "working", steps: [{ agent: "day", state: "working" }] });
   assert.equal(made.mouth.current, null);
   assert.equal(made.talk.list.withId("t1").saidTo, 14, "he heard: The dentist is");
   assert.deepEqual(made.link.named("played").at(-1), ["played", "t1", 0, "started"], "the words themselves said where he interrupted");
@@ -580,7 +582,10 @@ test("which characters have been spoken: by the word times, by length without th
 });
 
 test("what came of words over an answer", () => {
-  const entry = { delivery: "arrived", state: "hearing", heard: "", kind: "turn", event: null };
+  const entry = { delivery: "arrived", state: "hearing", heard: "", kind: "turn", event: null, steps: [] };
+  const considered = { ...entry, heard: "yes", state: "thinking", event: "working", steps: [{ agent: "voice", state: "working" }] };
+  assert.equal(verdictOf(considered), null, "the Captain still thinks about whether that was meant for him");
+  assert.equal(verdictOf({ ...considered, steps: [...considered.steps, { agent: "news", state: "working" }] }), "for-us");
   assert.equal(verdictOf(entry), null);
   assert.equal(verdictOf({ ...entry, event: "no-answer", heard: "mhm", state: "done" }), "not-for-us");
   assert.equal(verdictOf({ ...entry, heard: "stop", event: "done", state: "done" }), "for-us");

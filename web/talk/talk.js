@@ -11,7 +11,7 @@
 // sides know how far it was heard.
 
 import { FRAME_MS } from "../ear/endpoint.js";
-import { canStillGrow, isOwnVoice, isSettled, newEntry, spokenTo, verdictOf, wasNothing } from "./entries.js";
+import { canStillGrow, isOwnVoice, isSettled, newEntry, spokenTo, verdictOf, wasNothing, wordsAround } from "./entries.js";
 import { EntryList } from "./list.js";
 import { Messenger } from "./messenger.js";
 import { Speaker } from "./speaker.js";
@@ -314,7 +314,7 @@ export class Talk {
   judgeOver(entry) {
     if (!entry.over || entry.judged) return;
     const interrupted = this.list.get(entry.over.key);
-    const verdict = interrupted && entry.heard && isOwnVoice(entry.heard, interrupted.text) ? "echo" : verdictOf(entry);
+    const verdict = interrupted && entry.heard && isOwnVoice(entry.heard, interrupted.text, wordsAround(interrupted.sounds.find(({ n }) => n === entry.over.n), entry.over.atMs)) ? "echo" : verdictOf(entry);
     if (!verdict) return;
     this.list.change(entry.key, { judged: true });
     if (verdict === "echo") this.ears.listener.guard.forget();

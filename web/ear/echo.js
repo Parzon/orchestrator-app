@@ -35,16 +35,24 @@ export class EchoGuard {
       first second of the first answer nothing is known, and only a tap interrupts. */
   next({ probability, heard, playing }) {
     this.played = [...this.played, playing].slice(-SECOND);
-    this.heard = [...this.heard, probability >= LIKE_SPEECH ? heard : 0].slice(-SECOND);      // dishes are no echo of a voice
+    this.heard = [...this.heard, { heard, isSpeech: probability >= LIKE_SPEECH }].slice(-SECOND);
     const loudest = Math.max(...this.played);
     const louder = this.share !== null && heard > QUIET && heard > loudest * this.share * GUARD.louder;
-    if (!louder && loudest > QUIET && this.played.length === SECOND) this.learn(Math.max(...this.heard) / loudest);
+    if (!louder && loudest > QUIET && this.played.length === SECOND) this.look(loudest);
     this.votes = [...this.votes, louder && probability >= GUARD.begins].slice(-GUARD.lookedAt);
     return this.votes.filter(Boolean).length >= GUARD.needed;
   }
 
   /** How many frames ago the voice was first noticed that has just been let through. */
   get since() { return this.votes.length - this.votes.indexOf(true); }
+
+  /** What the last second says about the echo. Dishes are no echo of a voice; and when nothing in it was like speech, it
+      says nothing, except at the beginning: then nothing was louder than this. */
+  look(loudest) {
+    const speech = this.heard.filter(({ isSpeech }) => isSpeech);
+    if (!speech.length && this.share !== null) return;
+    this.learn(Math.max(...(speech.length ? speech : this.heard).map(({ heard }) => heard)) / loudest);
+  }
 
   /** Quickly in the first two seconds; afterwards slowly, because the owner's own voice looks like a louder echo. If
       the volume has really been turned up, the answer is held once for a moment, and `forget` begins anew. */

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { markdown } from "../../web/screen/markdown.js";
 import { Awake } from "../../web/screen/awake.js";
 import { spokenShare } from "../../web/screen/view.js";
-import { isOwnVoice, newEntry, nextToSpeak } from "../../web/talk/entries.js";
+import { isOwnVoice, newEntry, nextToSpeak, wordsAround } from "../../web/talk/entries.js";
 
 const WEB = new URL("../../web/", import.meta.url);
 const files = readdirSync(WEB, { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => `${file.path ?? file.parentPath}/${file.name}`.replace(/\/+/g, "/").slice(WEB.pathname.length));
@@ -73,6 +73,13 @@ test("who speaks first: the last answer, then open questions, then results", () 
 test("its own voice is known by its words, the owner's is not", () => {
   const said = "The dentist is at eleven, and Mira comes for dinner at seven.";
   assert.equal(isOwnVoice("dentist is at eleven and Mira comes", said), true);
-  assert.equal(isOwnVoice("at eleven", said), false, "short answers are never thrown away");
+  assert.equal(isOwnVoice("at eleven", said), false, "short words are thrown away only when they were being said just then");
+  assert.equal(isOwnVoice("At eleven.", said, "dentist is at eleven, and"), true);
+  assert.equal(isOwnVoice("stop", said, "dentist is at eleven, and"), false);
+  assert.equal(isOwnVoice("eleven at", said, "dentist is at eleven, and"), false);
+  assert.equal(isOwnVoice("", said, ""), false);
+  const sound = { text: "The dentist is at eleven, and Mira comes.", words: [[0, 3], [300, 11], [800, 14], [3000, 17], [3300, 25], [3900, 29], [4200, 34], [4600, 41]] };
+  assert.equal(wordsAround(sound, 3500).trim(), "at eleven,");
+  assert.equal(wordsAround({ text: "x" }, 100), "");
   assert.equal(isOwnVoice("move the dentist to twelve please", said), false);
 });

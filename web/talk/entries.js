@@ -53,7 +53,9 @@ export const wasNothing = (entry) => entry.delivery === "arrived" && ["done", "f
 export function verdictOf(entry) {
   if (["no-answer", "nothing-heard"].includes(entry.event) || wasNothing(entry)) return "not-for-us";
   if (!entry.heard || entry.delivery !== "arrived") return entry.state === "failed" ? "for-us" : null;
-  return entry.event === "sent" ? null : "for-us";
+  if (entry.event === "sent") return null;
+  const isConsidered = entry.event === "working" && !entry.steps.some((step) => step.agent !== "voice");
+  return isConsidered ? null : "for-us";                   // the main agent still thinks about whether it is one
 }
 
 /** Still so early that more words belong to the same sentence: nothing has been started or said. */
@@ -83,10 +85,14 @@ export function nextToSpeak(entries) {
 
 const wordsOf = (text) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 
-/** Whether `heard` is only our own voice coming back: four words or more that were just spoken in this order. */
-export function isOwnVoice(heard, spoken) {
+/**
+ * Whether `heard` is only our own voice coming back. Four words or more that were spoken in this order anywhere in
+ * `spoken`; or fewer, when they are exactly what was being said at that moment (`around`).
+ */
+export function isOwnVoice(heard, spoken, around = "") {
   const [words, said] = [wordsOf(heard), wordsOf(spoken)];
-  if (words.length < 4) return false;
+  if (!words.length) return false;
+  if (words.length < 4) return ` ${wordsOf(around).join(" ")} `.includes(` ${words.join(" ")} `);
   let found = 0;
   let from = 0;
   for (const word of words) {
@@ -94,6 +100,16 @@ export function isOwnVoice(heard, spoken) {
     if (at >= 0 && at - from < 6) { found += 1; from = at + 1; }
   }
   return found / words.length >= 0.8;
+}
+
+const AROUND_MS = [2500, 400];                             // before and after the place where the voice was held
+
+/** The words of `sound` that were in the air around `atMs`. "" without word times: then nobody knows. */
+export function wordsAround(sound, atMs) {
+  const words = sound?.words ?? [];
+  const near = words.map(([startMs, end], i) => ({ startMs, end, begin: i ? words[i - 1][1] : 0 }))
+    .filter(({ startMs }) => startMs > atMs - AROUND_MS[0] && startMs < atMs + AROUND_MS[1]);
+  return near.length ? sound.text.slice(near[0].begin, near.at(-1).end) : "";
 }
 
 /** How many characters of `text` have been spoken when `sound` ({ text, words }) has been played up to `placeMs`. Null when

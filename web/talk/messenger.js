@@ -98,6 +98,16 @@ export class Messenger {
     try { this.move(key, await this.link.turn(entry.id, entry.version)); } catch { /* we keep our own estimate */ }
   }
 
+  /** The owner has shown that it is him: get the words that were left out, and the results nobody told us of. */
+  async unlocked() {
+    for (const entry of this.list.all()) {
+      if (!entry.locked.length) continue;
+      try { this.move(entry.key, await this.link.turn(entry.id, 0)); } catch { /* it stays locked, with its button */ }
+    }
+    const { items } = await this.link.news(0, this.keep.sessionNow()).catch(() => ({ items: [] }));
+    for (const item of items) if (!this.list.withId(item.id)) this.takeNews(item);
+  }
+
   move(key, turn) {
     const before = this.list.get(key);
     if (!before) return;

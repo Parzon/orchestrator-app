@@ -38,6 +38,7 @@ export function connectControls({ talk, link, page, globe, stayAwake }) {
 
   $("entries").addEventListener("click", ({ target }) => {
     if (target.dataset.act === "stop-work") void talk.stopWork(target.dataset.key);
+    if (target.dataset.act === "unlock") void talk.unlock(target.dataset.key);
     if (target.dataset.act === "rest") void talk.type("more");
   });
 }

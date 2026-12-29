@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { faceOf } from "../../web/talk/face.js";
 import { Link, Unreachable } from "../../web/link.js";
 import { answer, settle, world } from "./world.mjs";
+import { verdictOf } from "../../web/talk/entries.js";
 
 const gone = async ({ link }) => { link.there = false; link.release(); await settle(); };
 const back = async ({ link, clock }) => { link.there = true; await clock.pass(5000); };
@@ -197,4 +198,47 @@ test("the link: 401 is a login and not an answer, and the door says where its pa
   const inside = new Link(async () => new Response("{}", { headers: { "content-type": "application/json", "x-front-door": "in", "x-front-door-panel": "/panel/" } }));
   await inside.health();
   assert.deepEqual(inside.door, { panel: "/panel/" });
+});
+
+test("a change that needs Face ID is sent again after it, once, and not at all without it", async () => {
+  const asks = { status: 403, headers: { "content-type": "application/json", "x-front-door": "confirm" } };
+  const linkWith = (isHim, answers) => {
+    const sent = [];
+    const link = new Link(async (path, { method }) => { sent.push(`${method} ${path}`); return answers.shift(); }, async () => { if (isHim === null) throw new TypeError("no such file"); return isHim; });
+    link.onOwner = () => sent.push("it is him");
+    return { link, sent };
+  };
+  const refusal = () => new Response('{"error":"This needs Face ID.","login":"mail"}', asks);
+  const good = linkWith(true, [refusal(), new Response('{"id":"t1"}', { headers: { "content-type": "application/json" } })]);
+  assert.deepEqual(await good.link.confirm("t1", "a", true), { id: "t1" });
+  assert.deepEqual(good.sent, ["POST /api/turns/t1/confirm", "it is him", "POST /api/turns/t1/confirm"]);
+
+  const stranger = linkWith(false, [refusal()]);
+  await assert.rejects(stranger.link.confirm("t1", "a", true), /did not confirm/);
+  assert.deepEqual(stranger.sent, ["POST /api/turns/t1/confirm"]);
+
+  await assert.rejects(linkWith(null, [refusal()]).link.confirm("t1", "a", true), /could not be asked/);
+  await assert.rejects(linkWith(true, [refusal(), refusal()]).link.confirm("t1", "a", true), /This needs Face ID/);
+
+  const looking = linkWith(true, [refusal()]);
+  await assert.rejects(looking.link.turn("t1", 0), /This needs Face ID/, "nothing the owner did not do himself brings up the question");
+  assert.equal(looking.sent.length, 1);
+});
+
+test("the words of a locked agent come after the login, and results nobody told us of", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "any mail?", state: "done", event: "no-answer", sounds_complete: true, locked: ["mail"] });
+  const { key } = made.talk.list.last;
+  assert.equal(verdictOf(made.talk.list.last), "for-us", "left out words are not no answer");
+  made.link.owner = async () => { throw new Error("Face ID could not be asked for. Try again."); };
+  await made.talk.unlock(key);
+  assert.match(made.talk.list.get(key).notice, /could not be asked/);
+
+  await made.link.update("t1", { event: "done", text: "Two letters.", locked: [] });
+  made.link.news = async () => ({ items: [{ id: "t9", kind: "work", version: 3, state: "done", heard: "compare", text: "Done.", sounds: [], sounds_complete: true, news: 4 }], last: 4 });
+  await made.talk.messenger.unlocked();
+  assert.equal(made.talk.list.get(key).text, "Two letters.");
+  assert.deepEqual(made.talk.list.get(key).locked, []);
+  assert.equal(made.talk.list.withId("t9").text, "Done.");
 });

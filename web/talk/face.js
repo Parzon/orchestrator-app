@@ -37,7 +37,7 @@ function ofEntry(entry, noLink, captain) {
   if (entry.delivery === "kept" && noLink) return { look: "off", line: `${noLink}. Your words are kept` };
   if (noLink) return { look: "off", line: noLink };
   if (entry.delivery !== "arrived") return { look: "thinking", line: "Sending" };
-  if (entry.state === "confirm") return { look: "needs", line: entry.confirm?.tap ? "Your tap decides" : "Yes or no?" };
+  if (entry.state === "confirm") return { look: "needs", line: entry.confirm?.login ? "Yes needs your Face ID" : entry.confirm?.tap ? "Your tap decides" : "Yes or no?" };
   if (entry.state === "hearing") return { look: "thinking", line: "Making out the words" };
   if (entry.state === "thinking") return { look: "thinking", line: entry.to ? `${entry.to.name} is thinking` : `${captain} is thinking` };
   if (entry.state !== "working") return null;

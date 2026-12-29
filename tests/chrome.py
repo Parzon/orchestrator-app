@@ -33,6 +33,8 @@ class Chrome:
             "--password-store=basic",
             "--disable-background-networking",
             "--disable-component-update",
+            "--disable-domain-reliability",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",  # Chrome calls home otherwise
             "--mute-audio",
             "--use-angle=swiftshader",
             "--enable-unsafe-swiftshader",

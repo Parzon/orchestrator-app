@@ -309,6 +309,26 @@ def test_unlocking_needs_a_deliberate_touch(start, pretend):
     assert [yes for _, yes in pretend.received.confirmed] == [True]
 
 
+def test_a_yes_may_need_the_face_of_the_owner(start, door, pretend):
+    chrome = start(30.0)
+    door.wants_face = True
+    chrome.run(f"{TALK}.type('Unlock the front door')")
+    chrome.until(f"{LAST}?.confirm")
+    time.sleep(0.6)
+    chrome.tap("#yes")
+    chrome.until("Boolean(globalThis.showFace)")
+    chrome.run("(showFace(false), delete globalThis.showFace)")
+    chrome.until(f"{LAST}.notice?.includes('did not confirm')")
+    assert pretend.received.confirmed == []
+    assert chrome.run("!document.getElementById('question').hidden")  # he may still say yes
+    chrome.tap("#yes")
+    chrome.until("Boolean(globalThis.showFace)")
+    door.wants_face = False
+    chrome.run("showFace(true), 1")
+    chrome.until(f"{LAST}.text.includes('is unlocked')")
+    assert [yes for _, yes in pretend.received.confirmed] == [True]
+
+
 def test_a_result_comes_later_and_is_read_out(start, pretend):
     chrome = start(30.0)
     chrome.run(f"{TALK}.touched(); {TALK}.type('Compare heat pumps for a small house')")

@@ -28,6 +28,8 @@ SECURITY = {
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-cache",
 }
+FACE = b"export const confirmOwner = () => new Promise((done) => { globalThis.showFace = done; });"
+"""In place of front-door's confirm.js: a test answers with showFace(true) or showFace(false)."""
 MOST_BYTES = 30_000_000
 _TURN = re.compile(r"/api/(turns|jobs|news)/([0-9a-f-]+)(?:/(confirm|stop|played|claim)|/sounds/([0-9]+))?")
 
@@ -53,6 +55,8 @@ class Door(ThreadingHTTPServer):
         self.delay_seconds = 0.0
         """How long every answer is held back: the way from a phone on mobile data."""
         self.wants_login = False
+        self.wants_face = False
+        """Whether a yes is refused until the owner has shown his face."""
         """Answer like the login in front of the real one: 401 to everything, with its page for addresses of pages."""
         self.lose_next_answer = False
         """Take the next speech but hang up before answering, as when the connection breaks at the worst moment."""
@@ -115,6 +119,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(pretend.news(after, wait))
         elif url.path == "/api/agents":
             self._json(pretend.crew(after, wait if "after" in query else 0))
+        elif url.path == "/front-door/confirm.js":
+            self._send(200, TYPES[".js"], FACE)
         elif url.path == "/health":
             self._json({"ok": True, "remembers_keys": pretend.remembers_keys})
         else:
@@ -154,7 +160,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _act(self, what: str, turn_id: str, number: str, given: dict[str, Any]) -> None:
         pretend = self.server.pretend
-        if what == "confirm":
+        if what == "confirm" and given["yes"] and self.server.wants_face:
+            self._json({"error": "This needs Face ID.", "login": "home"}, 403)
+        elif what == "confirm":
             self._json(pretend.confirm(turn_id, given["id"], given["yes"]))
         elif what == "stop":
             self._json(pretend.stop(turn_id))
@@ -183,6 +191,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         if self.server.wants_login:
             self.send_header("X-Front-Door", "login")
+        elif self.server.wants_face:
+            self.send_header("X-Front-Door", "confirm" if status == 403 else "in")
         for name, text in {**SECURITY, "Content-Type": kind, "Content-Length": str(len(body))}.items():
             self.send_header(name, text)
         self.end_headers()

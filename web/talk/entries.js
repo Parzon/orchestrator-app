@@ -12,6 +12,7 @@ export function newEntry(key, at, { by, samples = null, text = "", speechBegan =
     id: null, kind: "turn", version: 0, delivery: "sending",          // sending, kept, asks, arrived
     state: "hearing", heard: text, steps: [], text: "", show: "", sounds: [], soundsComplete: false,
     confirm: null, problem: null, more: false, news: null,
+    locked: [],                                                      // agents whose words are shown only after a login
     event: null, saidTo: null,                                       // characters of the text that were heard, when it was cut short
     aloud: false, next: 0, playedAny: false,
   };
@@ -38,7 +39,7 @@ export function absorb(entry, turn) {
     id: turn.id, kind: turn.kind ?? "turn", version: turn.version ?? entry.version, delivery: "arrived",
     state: turn.state, heard: turn.heard || entry.typed, steps: turn.steps ?? [], text: turn.text ?? "", show: turn.show ?? "",
     sounds: turn.sounds ?? [], soundsComplete: Boolean(turn.sounds_complete), confirm: turn.confirm ?? null,
-    problem: turn.problem ?? null, event: turn.event ?? null, saidTo: turn.interrupted ? turn.said_to ?? entry.saidTo : entry.saidTo, more: Boolean(turn.more), news: turn.news ?? entry.news,
+    locked: turn.locked ?? [], problem: turn.problem ?? null, event: turn.event ?? null, saidTo: turn.interrupted ? turn.said_to ?? entry.saidTo : entry.saidTo, more: Boolean(turn.more), news: turn.news ?? entry.news,
     samples: ["hearing", "thinking"].includes(turn.state) ? entry.samples : null,
   };
 }
@@ -51,6 +52,7 @@ export const wasNothing = (entry) => entry.delivery === "arrived" && ["done", "f
 
 /** What came of words that were spoken over an answer: "not-for-us" (a noise, a "mhm"), "for-us", or null: not known yet. */
 export function verdictOf(entry) {
+  if (entry.locked.length) return "for-us";                // its words are left out, which looks like no answer
   if (["no-answer", "nothing-heard"].includes(entry.event) || wasNothing(entry)) return "not-for-us";
   if (!entry.heard || entry.delivery !== "arrived") return entry.state === "failed" ? "for-us" : null;
   if (entry.event === "sent") return null;

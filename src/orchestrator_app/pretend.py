@@ -40,6 +40,8 @@ class Pretend:
         self._parts: dict[str, dict[str, Any]] = {}
         self._results: list[dict[str, Any]] = []
         self._claims: dict[int, str] = {}
+        self._keys: dict[str, str] = {}
+        self.remembers_keys = True
         self._changed = threading.Condition(threading.RLock())
         self.received = Received()
         self.next_heard: list[str] = []
@@ -53,20 +55,26 @@ class Pretend:
     def hear(self, sound: bytes, query: Mapping[str, str]) -> dict[str, Any]:
         """Speech has arrived. The words come a little later, as with the real one."""
         with self._changed:
+            if (known := self._known(query.get("key", ""))) is not None:
+                return known
             heard = self.next_heard.pop(0) if self.next_heard else None
             parts = self._script["turns"]
             part = parts[len(self.received.speech) % len(parts)] if heard is None else self._best(heard)
             self.received.speech.append((sound, dict(query)))
             turn = self._begin(state="hearing")
+            self._keys[query.get("key", "")] = turn["id"]
         words = part["heard"] if heard is None else heard
         self._in_background(lambda: self._understand(turn, words, part))
         return self.view(turn["id"])
 
-    def say(self, text: str) -> dict[str, Any]:
+    def say(self, text: str, key: str = "") -> dict[str, Any]:
         """Typed words have arrived."""
         with self._changed:
+            if (known := self._known(key)) is not None:
+                return known
             self.received.typed.append(text)
             turn = self._begin(heard=text)
+            self._keys[key] = turn["id"]
         self._in_background(lambda: self._play(turn, self._best(text)))
         return self.view(turn["id"])
 
@@ -131,6 +139,10 @@ class Pretend:
             self._changed.wait_for(lambda: any(turn["news"] > after for turn in self._results), timeout=wait)
             items = [json.loads(json.dumps(turn)) for turn in self._results if turn["news"] > after]
         return {"items": items, "last": max((item["news"] for item in items), default=after)}
+
+    def _known(self, key: str) -> dict[str, Any] | None:
+        """The turn of a request that has arrived before."""
+        return self.view(self._keys[key]) if self.remembers_keys and key and key in self._keys else None
 
     def _begin(self, **values: Any) -> dict[str, Any]:
         number = len(self._turns) + 1

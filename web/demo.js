@@ -116,7 +116,8 @@ export class DemoLink {
   async stopJob(id) { await this.stop(id); }
   async played(entry, n, event) { if (entry.news !== null && event === "started") this.results[entry.news - 1].open = false; }
   async claim() { return true; }
-  async isThere() { return true; }
+  async health() { return { wrong: null, remembers: true }; }
+  hurry() {}
   async agents() { return (await this.script).agents; }
 
   async news(after) {

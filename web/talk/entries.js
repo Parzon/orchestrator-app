@@ -39,8 +39,11 @@ export const wasNothing = (entry) => entry.delivery === "arrived" && ["done", "f
 export const canStillGrow = (entry) => entry.by === "free" && Boolean(entry.samples) && !entry.sounds.length
   && ["hearing", "thinking"].includes(entry.state) && !entry.steps.some((step) => step.state !== "waiting");
 
+/** Heard by itself, and no words in it (yet): perhaps a door or the television. Nothing is said about that. */
+const isDoubtful = (entry) => !entry.heard && (entry.by === "free" || entry.by === "question");
+
 /** The sound to play next, or null when there is none yet or none left. */
-export const nextSound = (entry) => (entry.aloud ? entry.sounds.find((sound) => sound.n >= entry.next) ?? null : null);
+export const nextSound = (entry) => (entry.aloud && !isDoubtful(entry) ? entry.sounds.find((sound) => sound.n >= entry.next) ?? null : null);
 
 /** Nothing more will be said for this entry. */
 export const isSpoken = (entry) => !nextSound(entry) && (!entry.aloud || entry.soundsComplete || SETTLED.includes(entry.state));

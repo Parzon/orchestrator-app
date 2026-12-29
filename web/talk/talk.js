@@ -226,7 +226,7 @@ export class Talk {
   wasEmpty(entry) {
     this.empties += 1;
     if (entry.by === "free" || entry.by === "question") this.takeBack(entry);
-    else this.list.change(entry.key, { problem: "I did not hear any words." });
+    else if (!entry.text) this.list.change(entry.key, { problem: "I did not hear any words." });
     if (this.empties >= EMPTY_IN_A_ROW && this.free) { this.rested = true; this.closeEars(); }
   }
 

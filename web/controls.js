@@ -13,6 +13,7 @@ export function connectControls({ talk, link, keep, room, stayAwake }) {
 
   for (const kind of ["pointerup", "click", "keydown"]) document.addEventListener(kind, () => { talk.touched(); void stayAwake(); }, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => { talk.setVisible(document.visibilityState === "visible"); void stayAwake(); });
+  for (const kind of ["online", "offline"]) window.addEventListener(kind, () => talk.messenger.networkChanged());
   window.addEventListener("pagehide", () => talk.setVisible(false));
   window.addEventListener("pageshow", () => talk.setVisible(document.visibilityState === "visible"));
 

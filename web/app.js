@@ -14,7 +14,7 @@ import { connectControls } from "./controls.js";
 
 const options = new URLSearchParams(location.search);
 const clock = { now: () => Date.now(), after: (ms, act) => setTimeout(act, ms), sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
-const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 const kind = /iPhone/.test(navigator.userAgent) ? "iphone" : /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "ipad" : /Mac/.test(navigator.userAgent) ? "mac" : "device";
 
 const keep = new Keep(options.has("demo") ? sessionStorage : localStorage, clock.now, newKey);
@@ -45,7 +45,7 @@ const globe = new Globe(document.getElementById("glow"), () => mouth.bands ?? ea
 document.body.classList.toggle("plain", !globe.works);
 view = new View(talk, globe);
 const awake = new Awake();
-const room = new Room({ body: document.body, clock: document.getElementById("clock"), globe });
+const room = new Room({ body: document.body, clock: document.getElementById("clock"), globe, changed });
 
 const stayAwake = () => awake.keep(talk.visible && talk.free);
 connectControls({ talk, link, keep, room, stayAwake });

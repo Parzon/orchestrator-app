@@ -8,7 +8,7 @@ export const isDark = (now, from, to) => (from === to ? false : from < to ? now 
 export const timeOf = (date) => `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 
 export class Awake {
-  constructor(wakeLock = navigator.wakeLock) { this.wakeLock = wakeLock; }
+  constructor(wakeLock = globalThis.navigator?.wakeLock) { this.wakeLock = wakeLock; }
 
   /** Keep the screen on, or let it go. The system takes the lock away when the page is hidden: call this again. */
   async keep(wanted) {
@@ -23,7 +23,7 @@ export class Awake {
 }
 
 export class Room {
-  constructor({ body, clock, globe, now = () => new Date() }) { Object.assign(this, { body, clock, globe, now, minute: "" }); }
+  constructor({ body, clock, globe, changed, now = () => new Date() }) { Object.assign(this, { body, clock, globe, changed, now, minute: "" }); }
 
   /** Call often; does something once a minute, or when `settings` or what goes on have changed. */
   tick(settings) {
@@ -38,5 +38,6 @@ export class Room {
     this.clock.textContent = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     const [x, y] = settings.room ? DRIFT[date.getMinutes() % DRIFT.length] : [0, 0];
     this.body.style.setProperty("--drift", `${x}px ${y}px`);
+    this.changed();
   }
 }

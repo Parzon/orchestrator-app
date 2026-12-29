@@ -18,9 +18,15 @@ export class Speaker {
 
   /** Look whether there is something to say. Safe to call at any time. */
   async go() {
+    this.asked = true;                          // also while it is just about to find nothing: then it looks again
     if (this.busy) return;
     this.busy = true;
-    try { while (await this.sayNext()); } finally { this.busy = false; }
+    try {
+      while (this.asked) {
+        this.asked = false;
+        while (await this.sayNext());
+      }
+    } finally { this.busy = false; }
   }
 
   /** Say one sentence. False when there is nothing to say now. */

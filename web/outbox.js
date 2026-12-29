@@ -1,5 +1,5 @@
 // Words that have not arrived yet, in IndexedDB: they survive a closed app and an empty battery. An entry is deleted
-// as soon as the orchestrator knows the words.
+// as soon as the orchestrator has answered with its turn.
 
 const STORE = "words";
 

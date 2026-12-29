@@ -4,6 +4,8 @@ import { faceOf } from "../talk/face.js";
 import { isSettled } from "../talk/entries.js";
 import { markdown } from "./markdown.js";
 
+const ROOM_KEEPS_MS = 3 * 60_000;            // then the clock comes back
+
 const $ = (id) => document.getElementById(id);
 
 function make(name, className, ...children) {
@@ -28,7 +30,7 @@ export class View {
     const entries = talk.list.all();
     const entry = this.entryOfInterest(entries);
     const face = faceOf({
-      mic: talk.mic, take: talk.take, muted: talk.muted, rested: talk.rested, free: talk.free, online: talk.online,
+      mic: talk.mic, take: talk.take, muted: talk.muted, rested: talk.rested, free: talk.free, online: talk.online, wrong: talk.messenger.wrong,
       blocked: talk.blocked, speaking: talk.speaker.isSpeaking, entry,
     });
     document.body.dataset.look = face.look;
@@ -75,7 +77,8 @@ export class View {
   renderEntries(entries) {
     const box = $("entries");
     const scroller = $("talk");
-    const shown = entries.filter((entry) => entry.heard || entry.text || entry.steps.length || entry.problem || entry.show);
+    const isOver = (entry) => this.talk.settings.room && isSettled(entry) && !this.talk.speaker.isSpeaking && this.talk.clock.now() - entry.at > ROOM_KEEPS_MS;
+    const shown = entries.filter((entry) => (entry.heard || entry.text || entry.steps.length || entry.problem || entry.show) && !isOver(entry));
     const wasAtEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
     const more = shown.length > this.drawn.size;
     document.body.classList.toggle("empty", !shown.length && !this.asking);
@@ -83,6 +86,9 @@ export class View {
     for (const entry of shown) this.renderEntry(box, entry);
     box.ariaLive = this.talk.settings.voice ? "off" : "polite";
     if (wasAtEnd || more) scroller.scrollTop = scroller.scrollHeight;
+    const spoken = scroller.querySelector(".now");
+    if (spoken && spoken !== this.spoken && spoken.offsetTop < scroller.scrollTop + 40) scroller.scrollTop = spoken.offsetTop - 60;
+    this.spoken = spoken;
   }
 
   renderEntry(box, entry) {
@@ -100,7 +106,7 @@ export class View {
   parts(entry, now) {
     const parts = [];
     if (entry.heard) parts.push(make("p", "heard", make("span", "sr", "You: "), entry.heard));
-    const steps = entry.steps.filter((step) => step.agent !== "voice" && (step.state !== "done" || !isSettled(entry)));
+    const steps = entry.steps.filter((step) => step.agent !== "voice" && !(isSettled(entry) && ["done", "stopped"].includes(step.state)));
     if (steps.length) parts.push(make("ul", "steps", ...steps.map((step) => make("li", step.state, make("i"), make("span", "", make("b", "", step.name), ` ${activity(step)}`)))));
     if (entry.text) parts.push(make("p", "said", ...sentences(entry, now)));
     if (entry.show) parts.push(make("div", "show", ...markdown(document, entry.show)));
@@ -138,7 +144,10 @@ export class View {
   /** Tell the globe where its button is. */
   place() {
     const box = $("globe").getBoundingClientRect();
-    if (box.width) this.globe.place(box.left + box.width / 2, box.top + box.height / 2, box.width * 0.43);
+    if (!box.width) return;
+    const words = $("talk").getBoundingClientRect();
+    const middle = box.left + box.width / 2;
+    this.globe.place(middle, box.top + box.height / 2, box.width * 0.43, words.left > middle ? words.left - middle : Infinity);
   }
 }
 

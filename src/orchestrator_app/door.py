@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,8 @@ class Door(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), _Handler)
         self.web = web.resolve()
         self.pretend = pretend
+        self.delay_seconds = 0.0
+        """How long every answer is held back: the way from a phone on mobile data."""
         self.lose_next_answer = False
         """Take the next speech but hang up before answering, as when the connection breaks at the worst moment."""
 
@@ -74,6 +77,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._answer(self._post)
 
     def _answer(self, how: Any) -> None:
+        time.sleep(self.server.delay_seconds)
         try:
             if self.headers.get("Host") not in (f"127.0.0.1:{self.server.port}", f"localhost:{self.server.port}"):
                 raise RefusedError(403, "this host name is not allowed")
@@ -97,7 +101,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/agents":
             self._json({"agents": pretend.agents})
         elif url.path == "/health":
-            self._json({"ok": True})
+            self._json({"ok": True, "remembers_keys": pretend.remembers_keys})
         else:
             self._file(url.path)
 
@@ -120,7 +124,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         given = json.loads(body)
         if url.path == "/api/say":
-            self._json(pretend.say(given["text"]), 201)
+            self._json(pretend.say(given["text"], dict(parse_qsl(url.query)).get("key", "")), 201)
             return
         found = _TURN.fullmatch(url.path)
         if not found or not found[3]:

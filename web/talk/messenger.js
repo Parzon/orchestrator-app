@@ -1,5 +1,7 @@
 // Brings what the owner said to the orchestrator and follows what comes of it. Words are kept on the device until
-// they have arrived. Something that may have arrived already is never sent again by itself: the owner is asked.
+// they have arrived, and are sent again under the same key, so that nothing is done twice. The owner is asked first
+// when the words have become old (the wish may be over), or when the orchestrator does not remember keys and may have
+// got them already.
 
 import { toWav } from "../ear/wav.js";
 import { FRESH_MS, absorb, entryOfTurn, isSettled } from "./entries.js";
@@ -13,6 +15,7 @@ export class Messenger {
   constructor({ list, link, outbox, clock, keep, device, on }) {
     Object.assign(this, { list, link, outbox, clock, keep, device, on });
     this.online = true;
+    this.wrong = null;                          // why there is no connection: network, tailscale, service
     this.awake = true;
     this.following = new Set();
     this.failures = 0;
@@ -20,7 +23,7 @@ export class Messenger {
 
   /** What was not delivered before the app was closed. */
   async restore() {
-    for (const saved of await this.outbox.all()) this.list.put({ ...saved, delivery: this.afterFailure(saved, false) });
+    for (const saved of await this.outbox.all()) this.list.put({ ...saved, delivery: "kept" });
   }
 
   async send(entry) {
@@ -33,11 +36,11 @@ export class Messenger {
   async deliver(key) {
     const entry = this.list.get(key);
     if (!entry) return;
-    this.list.change(key, { delivery: "sending" });
-    await this.outbox.put({ ...entry, tried: true });
+    this.list.change(key, { delivery: "sending", tried: true });
+    await this.outbox.put(this.list.get(key));            // before it leaves: after a crash it counts as sent
     let turn;
     try {
-      const with_ = { session: this.keep.session(), speak: entry.aloud, device: this.device };
+      const with_ = { key, session: this.keep.session(), speak: entry.aloud, device: this.device };
       turn = entry.samples
         ? await this.link.hear(toWav(entry.samples), { ...with_, startedMsAgo: Math.max(0, Math.round(this.clock.now() - entry.speechBegan)) })
         : await this.link.say(entry.typed, with_);
@@ -48,23 +51,21 @@ export class Messenger {
     if (!this.list.get(key)) { await this.outbox.remove(key); void this.link.stop(turn.id).catch(() => {}); return; }   // joined or dropped meanwhile
     this.move(key, turn);
     this.keep.remember(turn.id);
+    await this.outbox.remove(key);
     void this.follow(key);
   }
 
   async notDelivered(key, error) {
     if (error instanceof Unreachable) {
-      this.list.change(key, (entry) => ({ ...entry, delivery: this.afterFailure(entry, true) }));
-      this.lost();
+      this.list.change(key, { delivery: "kept" });
+      this.lost(error);
       return;
     }
     await this.outbox.remove(key);
     this.list.change(key, { delivery: "arrived", state: "failed", problem: error.message, soundsComplete: true, samples: null });
   }
 
-  /** "kept" goes out by itself later; "asks" waits for the owner. */
-  afterFailure(entry, tried) {
-    return tried || entry.tried || this.clock.now() - entry.at > FRESH_MS ? "asks" : "kept";
-  }
+  isOld(entry) { return this.clock.now() - entry.at > FRESH_MS; }
 
   /** Ask again and again (the server answers when something is new) until nothing more can come. */
   async follow(key) {
@@ -77,7 +78,7 @@ export class Messenger {
         let turn;
         try { turn = await this.link.turn(entry.id, entry.version); this.found(); } catch (error) {
           if (!(error instanceof Unreachable)) { this.list.change(key, { state: "failed", problem: error.message, soundsComplete: true }); break; }
-          this.lost();
+          this.lost(error);
           await this.whenOnline();
           continue;
         }
@@ -92,7 +93,6 @@ export class Messenger {
     if (!before) return;
     this.list.change(key, absorb(before, turn));
     const after = this.list.get(key);
-    if ((!before.heard && after.heard) || isSettled(after)) void this.outbox.remove(key);
     this.on.moved(before, after);
   }
 
@@ -101,7 +101,7 @@ export class Messenger {
     for (const id of this.keep.turns()) {
       if (this.list.withId(id)) continue;
       try { this.list.put(entryOfTurn(await this.link.turn(id, 0), this.clock.now())); } catch (error) {
-        if (error instanceof Unreachable) { this.lost(); return; }
+        if (error instanceof Unreachable) { this.lost(error); return; }
         this.keep.forget(id);
       }
     }
@@ -122,7 +122,7 @@ export class Messenger {
           this.keep.sawNews(last);
           if (this.clock.now() - asked < 1000) await this.clock.sleep(1500);      // a server that does not wait
         } catch (error) {
-          if (error instanceof Unreachable) this.lost();
+          if (error instanceof Unreachable) this.lost(error);
           await this.clock.sleep(4000);
         }
       }
@@ -144,8 +144,8 @@ export class Messenger {
     void this.sendKept();
   }
 
-  lost() {
-    if (this.online) { this.online = false; this.on.link(false); }
+  lost({ why }) {
+    if (this.online || why !== this.wrong) { this.online = false; this.wrong = why; this.on.link(false); }
     this.lookForLink();
   }
 
@@ -153,10 +153,18 @@ export class Messenger {
     this.failures = 0;
     if (this.online) return;
     this.online = true;
+    this.wrong = null;
     this.on.link(true);
     this.backOnline?.();
     this.backOnline = this.returning = null;
     void this.sendKept();
+  }
+
+  /** The device has another network than before, or one again. */
+  networkChanged() {
+    this.failures = 0;
+    this.link.hurry();
+    if (!this.online) void this.link.health().then(({ wrong }) => (wrong ? this.lost({ why: wrong }) : this.found()));
   }
 
   whenOnline() {
@@ -171,15 +179,19 @@ export class Messenger {
     while (!this.online) {
       await this.clock.sleep(LOOK_AGAIN_MS[Math.min(this.failures, LOOK_AGAIN_MS.length - 1)]);
       this.failures += 1;
-      if (await this.link.isThere()) this.found();
+      const { wrong } = await this.link.health();
+      if (wrong) this.lost({ why: wrong }); else this.found();
     }
     this.looking = false;
   }
 
   async sendKept() {
-    if (!this.online) return;
-    for (const entry of this.list.all().filter((one) => one.delivery === "kept")) {
-      if (this.afterFailure(entry, false) === "asks") this.list.change(entry.key, { delivery: "asks" });
+    const kept = this.list.all().filter((one) => one.delivery === "kept");
+    if (!this.online || !kept.length) return;
+    const { wrong, remembers } = await this.link.health();
+    if (wrong) { this.lost({ why: wrong }); return; }
+    for (const entry of kept) {
+      if (this.isOld(entry) || (entry.tried && !remembers)) this.list.change(entry.key, { delivery: "asks" });
       else await this.deliver(entry.key);
     }
   }

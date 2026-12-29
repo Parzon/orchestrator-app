@@ -52,6 +52,9 @@ export class Globe {
     this.bodies = new Map();
     this.sound = new Uint8Array(BANDS * ROWS);
     this.row = 0;
+    this.loud = 0;
+    this.sharp = Math.min(2, globalThis.devicePixelRatio || 1);
+    this.slow = 16;
     this.owed = 0;
     canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); this.gl = null; });
     canvas.addEventListener("webglcontextrestored", () => this.prepare());
@@ -83,6 +86,14 @@ export class Globe {
     this.gl = gl;
   }
 
+  /** An old phone draws fewer pixels rather than fewer pictures. */
+  sharpen(ms) {
+    this.slow = towards(this.slow, ms, 1, 0.05);
+    if (this.slow < 45 || this.sharp <= 1) return;
+    this.sharp -= 0.5;
+    this.slow = 16;
+  }
+
   shape(gl, { made }, name, size, data) {
     const array = gl.createVertexArray();
     const buffer = gl.createBuffer();
@@ -95,8 +106,13 @@ export class Globe {
     return { array, buffer, data, count: data.length / size };
   }
 
-  /** Where the globe belongs, in CSS pixels. It glides there. */
-  place(x, y, radius) { this.aim = { x, y, radius }; this.at ??= { ...this.aim }; }
+  /** Where the globe belongs, in CSS pixels. It glides there. The field of sound around it ends after `space` pixels,
+      so that it does not run through words that stand beside it. */
+  place(x, y, radius, space) {
+    this.aim = { x, y, radius };
+    this.at ??= { ...this.aim };
+    this.reach = Math.max(0.25, Math.min(2.1, space / radius - 1.35));
+  }
 
   setLook(look) { this.look = look; }
 
@@ -108,7 +124,7 @@ export class Globe {
 
   /** Names of the agents at work now. */
   setAgents(names) {
-    for (const name of names.slice(0, AGENTS)) if (!this.bodies.has(name)) this.bodies.set(name, { angle: this.bodies.size * 2.4, distance: 2.6, light: 0 });
+    for (const name of names.slice(0, AGENTS)) if (!this.bodies.has(name)) this.bodies.set(name, { angle: this.bodies.size * 2.4, distance: 1.7, light: 0 });
     for (const [name, body] of this.bodies) body.gone = !names.includes(name);
   }
 
@@ -126,6 +142,7 @@ export class Globe {
       const still = this.calm.matches ? 120 : this.loud > 0 || this.look === "thinking" ? 0 : 30;       // spare the battery
       if (now - drawn < still) return;
       drawn = now;
+      if (!still) this.sharpen(now - last);
       this.step(Math.min(0.1, (now - last) / 1000));
       last = now;
       if (this.gl) this.draw();
@@ -154,7 +171,7 @@ export class Globe {
     if (this.at) for (const key of ["x", "y", "radius"]) this.at[key] = towards(this.at[key], this.aim[key], 7 * speed, dt);
     for (const [name, body] of this.bodies) {
       body.angle += calm ? 0 : dt * 1.5;
-      body.distance = towards(body.distance, body.gone ? 0.9 : 1.42, 3 * speed, dt);
+      body.distance = towards(body.distance, body.gone ? 0.9 : 1.36, 3 * speed, dt);
       body.light = towards(body.light, body.gone ? 0 : 1, 4 * speed, dt);
       if (body.gone && body.light < 0.02) this.bodies.delete(name);
     }
@@ -179,7 +196,7 @@ export class Globe {
 
   draw() {
     const { gl, canvas, values: v, at } = this;
-    const scale = Math.min(2, devicePixelRatio || 1);
+    const scale = this.sharp;
     const [width, height] = [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)];
     if (!width || !at) return;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
@@ -213,6 +230,7 @@ export class Globe {
     gl.uniform1f(places.newest, (this.row + 0.5 + this.owed / ROW_MS) / ROWS);
     for (const name of ["turn", "shear", "gap", "inward"]) gl.uniform1f(places[name], v[name]);
     gl.uniform1f(places.tilt, 0.36);
+    gl.uniform1f(places.reach, this.reach);
     gl.uniform1f(places.calm, Number(this.calm.matches));
     gl.uniform4f(places.ripples, ...this.ripples);
     for (const [kind, name] of ["globe", "field", "agents"].entries()) {
@@ -255,7 +273,7 @@ function fieldPoints() {
   const [directions, distances] = FIELD;
   const data = new Float32Array(directions * distances * 4);
   for (let i = 0; i < directions; i += 1) {
-    for (let k = 0; k < distances; k += 1) data.set([((i + (k % 2) / 2) / directions) * 2 * Math.PI, 1.12 + (k / distances) * 2.1, 0, 0.5], (i * distances + k) * 4);
+    for (let k = 0; k < distances; k += 1) data.set([((i + (k % 2) / 2) / directions) * 2 * Math.PI, k / distances, 0, 0.5], (i * distances + k) * 4);
   }
   return data;
 }

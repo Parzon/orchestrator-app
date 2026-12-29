@@ -1,0 +1,294 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { faceOf } from "../../web/talk/face.js";
+import { answer, settle, sound, world } from "./world.mjs";
+
+test("hold, speak, let go: it is sent, answered aloud, and reported as played", async () => {
+  const { talk, link, mouth, ears, clock } = await world();
+  await talk.press();
+  assert.equal(ears.listener.mode, "record");
+  clock.time += 1500;
+  talk.release();
+  await settle();
+  assert.equal(ears.isOpen, false, "the microphone closes with the finger");
+  const [, , options] = link.named("hear")[0];
+  assert.equal(options.speak, true);
+  assert.equal(options.startedMsAgo, 1500);
+  await link.update("t1", { heard: "what is on", ...answer("One.", "Two.") });
+  assert.deepEqual(mouth.played, ["t1/0"]);
+  await mouth.end();
+  await mouth.end();
+  assert.deepEqual(link.named("played").map(([, , n, event]) => `${n} ${event}`), ["0 started", "0 ended", "1 started", "1 ended"]);
+  assert.equal(talk.list.last.heard, "what is on");
+});
+
+test("the first sentence is played while the rest is still being made", async () => {
+  const { hold, link, mouth } = await world();
+  await hold();
+  await link.update("t1", { heard: "x", state: "working", text: "One.", sounds: [sound(0, "One.")] });
+  assert.deepEqual(mouth.played, ["t1/0"]);
+  await mouth.end();
+  assert.equal(mouth.played.length, 1);
+  await link.update("t1", answer("One.", "Two."));
+  assert.deepEqual(mouth.played, ["t1/0", "t1/1"]);
+});
+
+test("a tap starts and the next tap sends", async () => {
+  const { talk, link } = await world();
+  void talk.press();
+  talk.keepOn();
+  await settle();
+  assert.equal(talk.take.by, "tap");
+  talk.finish();
+  await settle();
+  assert.equal(link.named("hear").length, 1);
+});
+
+test("a tap that is forgotten: silence sends the words, and without words it is dropped", async () => {
+  const one = await world();
+  await one.talk.press(); one.talk.keepOn();
+  await one.frames({ probability: 0.9 }, 30);
+  await one.frames({ probability: 0.1 }, 180);
+  assert.equal(one.link.named("hear").length, 0, "5.8 seconds of thinking are allowed");
+  await one.frames({ probability: 0.1 }, 10);
+  assert.equal(one.link.named("hear").length, 1);
+  const two = await world();
+  await two.talk.press(); two.talk.keepOn();
+  await two.frames({ probability: 0.1 }, 300);
+  assert.equal(two.link.named("hear").length, 0);
+  assert.equal(two.ears.isOpen, false);
+});
+
+test("sliding away forgets what was said", async () => {
+  const { talk, link, ears } = await world();
+  await talk.press();
+  talk.discard();
+  await settle();
+  assert.equal(link.named("hear").length, 0);
+  assert.equal(ears.isOpen, false);
+});
+
+test("the finger is lifted while the phone still asks for permission: nothing stays open", async () => {
+  const { talk, ears, link } = await world();
+  let allow;
+  ears.slow = new Promise((done) => { allow = done; });
+  const pressed = talk.press();
+  talk.release();
+  allow();
+  await pressed;
+  await settle();
+  assert.equal(ears.isOpen, false);
+  assert.equal(talk.take, null);
+  assert.equal(link.named("hear").length, 0);
+});
+
+test("the microphone is never open while the answer is played", async () => {
+  const made = await world({ settings: { mode: "free" } });
+  const { talk, link, mouth, ears, clock } = made;
+  assert.equal(ears.listener.mode, "watch");
+  await made.speak();
+  await link.update("t1", { heard: "x", ...answer("One.", "Two.") });
+  assert.equal(ears.isOpen, false);
+  await mouth.end();
+  assert.equal(ears.isOpen, false);
+  await mouth.end();
+  await clock.pass(10);
+  assert.equal(ears.listener.mode, "watch", "and afterwards it listens again");
+  assert.ok(!made.microphoneWhilePlaying);
+  assert.equal(talk.mic, "open");
+});
+
+test("a touch interrupts the answer and listens at once; the work is not stopped", async () => {
+  const { talk, hold, link, mouth, ears } = await world();
+  await hold();
+  await link.update("t1", { heard: "x", ...answer("One.", "Two.") });
+  await talk.press();
+  assert.equal(mouth.current, null);
+  assert.equal(ears.listener.mode, "record");
+  assert.equal(link.named("stop").length, 0);
+  talk.release();
+  await settle();
+  assert.equal(mouth.played.length, 1, "the rest of the first answer is not read out later");
+});
+
+test("by voice, only when allowed: a noise lets it go on, words end it, its own echo does not", async () => {
+  const made = await world({ settings: { mode: "free", interrupt: true } });
+  const { link, mouth, ears } = made;
+  await made.speak();
+  await link.update("t1", { heard: "x", ...answer("The dentist is at eleven today.", "Two.") });
+  assert.equal(ears.isOpen, true);
+  await made.frames({ event: "begin" });
+  assert.equal(mouth.held, true);
+  await made.frames({ event: "nothing" });
+  assert.equal(mouth.held, false);
+  await made.speak();
+  await link.update("t2", { heard: "dentist is at eleven today", state: "thinking" });
+  assert.equal(mouth.held, false, "it heard itself");
+  assert.equal(ears.listener.guard.forgotten, 1);
+  await made.speak();
+  await link.update("t3", { heard: "no tell me about tomorrow", state: "thinking" });
+  assert.equal(mouth.current, null);
+});
+
+test("words that follow a short pause join the sentence before", async () => {
+  const made = await world({ settings: { mode: "free" } });
+  await made.speak();
+  await made.speak();
+  await settle();
+  const sent = made.link.named("hear");
+  assert.equal(sent.length, 2);
+  assert.ok(sent[1][1].byteLength > sent[0][1].byteLength * 2, "the second one holds both");
+  assert.deepEqual(made.link.named("stop").map(([, id]) => id), ["t1"]);
+  assert.equal(made.talk.list.all().length, 1);
+});
+
+test("but not when an agent has begun", async () => {
+  const made = await world({ settings: { mode: "free" } });
+  await made.speak();
+  await made.link.update("t1", { heard: "x", state: "working", steps: [{ agent: "house", name: "House", state: "working" }] });
+  await made.speak();
+  assert.equal(made.link.named("stop").length, 0);
+  assert.equal(made.talk.list.all().length, 2);
+});
+
+test("three recordings without words end hands-free without a word; a touch wakes it", async () => {
+  const made = await world({ settings: { mode: "free" } });
+  for (const id of ["t1", "t2", "t3"]) { await made.speak(); await made.link.update(id, { state: "done", sounds_complete: true }); }
+  assert.equal(made.ears.isOpen, false);
+  assert.equal(made.talk.rested, true);
+  assert.equal(made.mouth.played.length, 0);
+  assert.equal(made.talk.list.all().length, 0);
+  await made.talk.press(); made.talk.keepOn(); await settle();
+  assert.equal(made.ears.listener.mode, "watch");
+});
+
+test("the agent's own question opens the microphone once, not for ever", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", ...answer("Which one?") });
+  await made.mouth.end();
+  assert.equal(made.ears.listener.mode, "watch");
+  await made.speak();
+  assert.equal(made.ears.isOpen, false);
+  await made.link.update("t2", { heard: "the red one", ...answer("Are you sure?") });
+  await made.mouth.end();
+  assert.equal(made.ears.isOpen, false);
+  await made.hold();
+  await made.link.update("t3", { heard: "x", ...answer("Which one?") });
+  await made.mouth.end();
+  await made.frames({}, 300);
+  assert.equal(made.ears.isOpen, false, "nobody answers: it closes");
+});
+
+test("a question that needs a tap does not open the microphone", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", ...answer("Unlock the door?"), state: "confirm", confirm: { id: "a", text: "Unlock the door?", tap: true } });
+  await made.mouth.end();
+  assert.equal(made.ears.isOpen, false);
+  void made.talk.answer("nobody", true);
+  await made.talk.answer(made.talk.list.last.key, true);
+  await made.talk.answer(made.talk.list.last.key, true);
+  assert.deepEqual(made.link.named("confirm"), [["confirm", "t1", "a", true]], "once");
+});
+
+test("muted means closed, whatever happens", async () => {
+  const made = await world({ settings: { mode: "free" } });
+  made.talk.setMuted(true);
+  assert.equal(made.ears.isOpen, false);
+  made.talk.setVisible(false); made.talk.setVisible(true);
+  await made.clock.pass(5000);
+  assert.equal(made.ears.isOpen, false);
+  made.talk.setMuted(false);
+  await settle();
+  assert.equal(made.ears.isOpen, true);
+});
+
+test("leaving the app sends what was said so far and closes the microphone", async () => {
+  const made = await world();
+  await made.talk.press();
+  made.talk.setVisible(false);
+  await settle();
+  assert.equal(made.ears.isOpen, false);
+  assert.equal(made.link.named("hear").length, 1);
+  await made.link.update("t1", { heard: "x", ...answer("One.") });
+  assert.equal(made.mouth.played.length, 0, "it does not talk to an empty room");
+  made.talk.setVisible(true);
+  await settle();
+  assert.deepEqual(made.mouth.played, ["t1/0"]);
+});
+
+test("the system takes the microphone (a call): it opens again by itself", async () => {
+  const made = await world({ settings: { mode: "free" } });
+  made.ears.close();
+  made.talk.earsLost();
+  await made.clock.pass(1500);
+  assert.equal(made.ears.listener.mode, "watch");
+});
+
+test("a browser that wants a touch first gets one, and no sentence is lost", async () => {
+  const made = await world();
+  made.mouth.block = true;
+  await made.hold();
+  await made.link.update("t1", { heard: "x", ...answer("One.") });
+  assert.equal(made.talk.blocked, true);
+  made.talk.touched();
+  await settle();
+  assert.deepEqual(made.mouth.played, ["t1/0"]);
+});
+
+test("without voice nothing is played, and the orchestrator need not speak", async () => {
+  const made = await world({ settings: { voice: false } });
+  await made.talk.type("  what is on  ");
+  assert.deepEqual(made.link.named("say")[0].slice(1, 2), ["what is on"]);
+  assert.equal(made.link.named("say")[0][2].speak, false);
+  await made.link.update("t1", answer("One."));
+  assert.equal(made.mouth.played.length, 0);
+  await made.talk.type("   ");
+  assert.equal(made.link.named("say").length, 1);
+});
+
+test("a result of slow work waits its turn, is claimed, and is read once", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", ...answer("One.") });
+  const result = made.link.begin({ kind: "work", heard: "compare", news: 7, ...answer("Ready.") });
+  made.link.items = [result];
+  made.link.wake();
+  await settle();
+  assert.deepEqual(made.mouth.played, ["t1/0"], "not into the answer");
+  await made.mouth.end();
+  assert.deepEqual(made.mouth.played, ["t1/0", "t2/0"]);
+  assert.equal(made.link.named("claim").length, 1);
+  assert.equal(made.keep.newsSeen(), 7);
+});
+
+test("a result that another device has claimed is shown, not read", async () => {
+  const made = await world();
+  made.link.claims = false;
+  made.link.items = [made.link.begin({ kind: "work", news: 1, ...answer("Ready.") })];
+  made.link.wake();
+  await settle();
+  assert.equal(made.mouth.played.length, 0);
+  assert.equal(made.talk.list.last.text, "Ready.");
+});
+
+test("Escape: first the speaking, then the work", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", state: "working", text: "One.", sounds: [sound(0, "One.")] });
+  made.talk.stop();
+  assert.equal(made.link.named("stop").length, 0);
+  await settle();
+  made.talk.stop();
+  assert.deepEqual(made.link.named("stop"), [["stop", "t1"]]);
+});
+
+test("the microphone line never lies", () => {
+  const state = { mic: "closed", take: null, muted: false, rested: false, free: true, online: true, blocked: false, speaking: false, entry: null };
+  assert.equal(faceOf({ ...state, mic: "open" }).line, "Listening");
+  for (const change of [{}, { muted: true }, { rested: true }, { mic: "refused" }, { mic: "opening" }, { speaking: true }]) assert.notEqual(faceOf({ ...state, ...change }).line, "Listening", JSON.stringify(change));
+  assert.match(faceOf({ ...state, mic: "refused" }).line, /not allowed/);
+  assert.equal(faceOf({ ...state, take: { by: "hold" }, mic: "opening" }).look, "ready", "not yet hearing");
+  assert.equal(faceOf({ ...state, entry: { delivery: "arrived", state: "confirm", confirm: { tap: true } } }).look, "needs");
+});

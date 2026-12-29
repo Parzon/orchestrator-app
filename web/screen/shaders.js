@@ -14,9 +14,9 @@ uniform float newest;
 float heard(float band, float age) { return texture(sound, vec2(band, newest - age * 0.94)).r; }`;
 
 export const POINTS_VERTEX = `${HEAD}${SOUND}
-uniform float turn, shear, tilt, gap, inward, calm;
+uniform float turn, shear, tilt, gap, inward, calm, reach;
 uniform vec4 ripples;     // the ages of up to four pieces of news, 1 when there is none
-in vec4 where;            // globe: point on the sphere, chance. field: angle, distance, 0, chance. agent: angle, distance, trail, 1
+in vec4 where;            // globe: point on the sphere, chance. field: angle, distance 0 to 1, 0, chance. agent: angle, distance, trail, 1
 uniform int kind;
 out float light;
 out float hot;
@@ -34,13 +34,16 @@ void show(vec3 p, float size) {
 
 void globe() {
   float around = atan(where.z, where.x);
-  float age = mix(abs(where.y), 1. - abs(where.y), inward);
+  float age = mix(abs(where.y), (1. - abs(where.y)) * 0.62, inward);     // a voice that comes in crosses the globe in a second
   float level = heard(abs(around) / PI, age) * (1. - age * 0.55);
   float ring = sqrt(1. - where.y * where.y);
   float angle = around + turn + shear * ring;
   float wave = 0.;
-  for (int i = 0; i < 4; i += 1) wave += (1. - ripples[i]) * exp(-pow(((1. - where.y) * 0.5 - ripples[i]) * 14., 2.));
-  float swell = 1. + (level * 0.42 + wave * 0.09) * (1. - calm);
+  for (int i = 0; i < 4; i += 1) {
+    float away = ((1. - where.y) * 0.5 - ripples[i]) * 14.;
+    wave += (1. - ripples[i]) * exp(-away * away);
+  }
+  float swell = 1. + (level * 0.32 + wave * 0.09) * (1. - calm);
   vec3 p = vec3(cos(angle) * ring, where.y, sin(angle) * ring) * swell;
   p.y += sign(where.y) * gap;
   p = lean(p, tilt);
@@ -52,10 +55,11 @@ void globe() {
 }
 
 void field() {
-  float out_ = (where.y - 1.12) / 2.1;
+  float out_ = where.y;
+  float distance_ = 1.12 + out_ * reach;
   float age = mix(out_, 1. - out_, inward);
   float level = heard(abs(mod(where.x + PI, 2. * PI) - PI) / PI, age);
-  vec3 p = lean(vec3(cos(where.x) * where.y, level * 0.34 * (1. - out_ * 0.4), sin(where.x) * where.y), tilt + 0.12);
+  vec3 p = lean(vec3(cos(where.x) * distance_, level * 0.34 * (1. - out_ * 0.4), sin(where.x) * distance_), tilt + 0.12);
   light = level * level * (1. - out_) * 0.95 * (1. - calm);
   hot = level * 0.35;
   show(p, 0.013 + level * 0.012);
@@ -66,7 +70,7 @@ void agent() {
   vec3 p = lean(vec3(cos(angle) * where.y, 0., sin(angle) * where.y), tilt + 0.12);
   light = pow(1. - where.z, 2.2) * where.w * 1.3;
   hot = (1. - where.z) * 0.75;
-  show(p, 0.062 * (1. - where.z * 0.8));
+  show(p, 0.05 * (1. - where.z * 0.8));
 }
 
 void main() { if (kind == 0) globe(); else if (kind == 1) field(); else agent(); }`;
@@ -77,7 +81,7 @@ in float hot;
 out vec4 pixel;
 void main() {
   float far = length(gl_PointCoord - 0.5) * 2.;
-  float dot_ = smoothstep(1., 0.35, far) * light * strength;
+  float dot_ = (1. - smoothstep(0.35, 1., far)) * light * strength;
   pixel = vec4(mix(color, vec3(1.), hot) * dot_, 0.);
 }`;
 
@@ -88,7 +92,7 @@ out float light;
 void main() {
   float angle = (tick.x - 0.25) * 6.2831853;
   bool isPassed = tick.x < passed;
-  float from = 1.33;
+  float from = 1.4;
   float to = from + (isPassed ? 0.075 : 0.032);
   vec2 at = place.xy + vec2(cos(angle), sin(angle)) * place.z * mix(from, to, tick.y);
   gl_Position = vec4(at.x / screen.x * 2. - 1., 1. - at.y / screen.y * 2., 0., 1.);
@@ -111,7 +115,7 @@ float noise(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.54
 void main() {
   vec2 from = vec2(gl_FragCoord.x, screen.y - gl_FragCoord.y) - place.xy;
   float far = length(from) / place.z;
-  float inside = smoothstep(1.02, 0.2, far) * (0.10 + energy * 0.16);
+  float inside = (1. - smoothstep(0.2, 1.02, far)) * (0.10 + energy * 0.16);
   float around = exp(-max(far - 0.9, 0.) * 2.3) * (0.055 + energy * 0.17);
   float rim = exp(-abs(far - 1.) * 42.) * (0.10 + energy * 0.22) * (0.65 - 0.35 * from.y / place.z / max(far, 0.001));
   float light = (inside + around + rim) * strength;

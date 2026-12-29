@@ -4,11 +4,14 @@
 
 const SECOND = 31;                  // frames: long enough to hold a loud syllable and its echo, which comes later
 const QUIET = 0.004;                // below this level there is nothing to learn from and nobody speaks
-const LOUDER = 1.8;                 // 5 dB above the loudest echo
 const LEAST = 0.02;                 // never believe that there is no echo at all
-const BEGINS = 0.6;                 // surer than usual that it is speech: a wrong stop is worse than a late one
-const NEEDED = 7;                   // of the last 10 frames: about a quarter of a second of speech
-const LOOKED_AT = 10;
+const LIKE_SPEECH = 0.35;           // the echo of the answer is speech; what is not cannot teach how loud it is
+export const GUARD = {
+  louder: 1.8,                      // than the loudest echo: 5 dB
+  begins: 0.6,                      // surer than usual that it is speech
+  needed: 7,                        // of the last `lookedAt` frames: about a quarter of a second of speech
+  lookedAt: 10,
+};
 
 export class EchoGuard {
   constructor() { this.forget(); }
@@ -30,12 +33,12 @@ export class EchoGuard {
       first second of the first answer nothing is known, and only a tap interrupts. */
   next({ probability, heard, playing }) {
     this.played = [...this.played, playing].slice(-SECOND);
-    this.heard = [...this.heard, heard].slice(-SECOND);
+    this.heard = [...this.heard, probability >= LIKE_SPEECH ? heard : 0].slice(-SECOND);      // dishes are no echo of a voice
     const loudest = Math.max(...this.played);
-    const louder = this.share !== null && heard > QUIET && heard > loudest * this.share * LOUDER;
+    const louder = this.share !== null && heard > QUIET && heard > loudest * this.share * GUARD.louder;
     if (!louder && loudest > QUIET && this.played.length === SECOND) this.learn(Math.max(...this.heard) / loudest);
-    this.votes = [...this.votes, louder && probability >= BEGINS].slice(-LOOKED_AT);
-    return this.votes.filter(Boolean).length >= NEEDED;
+    this.votes = [...this.votes, louder && probability >= GUARD.begins].slice(-GUARD.lookedAt);
+    return this.votes.filter(Boolean).length >= GUARD.needed;
   }
 
   /** How many frames ago the voice was first noticed that has just been let through. */

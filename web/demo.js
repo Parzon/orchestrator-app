@@ -15,10 +15,12 @@ export class DemoLink {
     this.results = [];
     this.spoken = 0;
     this.waiting = new Set();
+    this.version = 1;
   }
 
   change(turn, values) {
     Object.assign(turn, values, { version: turn.version + 1 });
+    this.version += 1;
     for (const wake of this.waiting) wake();
   }
 
@@ -122,7 +124,19 @@ export class DemoLink {
   async claim() { return true; }
   async health() { return { wrong: null, remembers: true }; }
   hurry() {}
-  async agents() { return (await this.script).agents; }
+  /** The invented state of the script, with what runs in the demo. */
+  async crew(version) {
+    const { agents, overall, captain } = await this.script;
+    await this.until(() => (this.version > version ? true : undefined));
+    const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const busy = new Map([...this.turns.values()].filter((turn) => turn.state === "working").flatMap((turn) => turn.steps.map((step) => [step.agent, step.activity])));
+    return {
+      version: this.version, overall, captain,
+      agents: agents.map(({ doing, minutes, minutes_ago: minutesAgo, result, ...agent }) => (result ? { ...agent, last_at: ago(minutesAgo), results: [{ turn: "demo", at: ago(minutesAgo), ...result }] } : agent)),
+      now: agents.flatMap(({ id, doing, minutes }) => (busy.has(id) ? [{ agent: id, text: busy.get(id), since: ago(0) }] : doing ? [{ agent: id, text: doing, since: ago(minutes) }] : [])),
+    };
+  }
+
 
   async news(after) {
     const found = await this.until(() => this.results.find((result) => result.open && result.n > after));

@@ -1,4 +1,5 @@
-// Runs in the audio thread: hands the microphone's samples to the page in pieces of about 20 ms. Nothing else.
+// Runs in the audio thread: hands the microphone's samples to the page in pieces of about 20 ms, each with the time
+// at which it was heard. The page may get round to it much later.
 
 const PIECE = 1024;
 
@@ -16,7 +17,7 @@ class Tap extends AudioWorkletProcessor {
       this.piece[this.filled] = sample;
       this.filled += 1;
       if (this.filled === PIECE) {
-        this.port.postMessage(this.piece, [this.piece.buffer]);
+        this.port.postMessage({ samples: this.piece, at: currentTime }, [this.piece.buffer]);
         this.piece = new Float32Array(PIECE);
         this.filled = 0;
       }

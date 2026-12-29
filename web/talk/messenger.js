@@ -4,7 +4,7 @@
 // got them already.
 
 import { toWav } from "../ear/wav.js";
-import { FRESH_MS, absorb, entryOfResult, entryOfTurn, isSettled } from "./entries.js";
+import { FRESH_MS, absorb, entryOfResult, entryOfTurn, isForUs, isSettled } from "./entries.js";
 import { Unreachable } from "../link.js";
 
 const LOOK_AGAIN_MS = [500, 1000, 2000, 4000];
@@ -16,7 +16,7 @@ export class Messenger {
   constructor({ list, link, outbox, clock, keep, device, on }) {
     Object.assign(this, { list, link, outbox, clock, keep, device, on });
     this.online = true;
-    this.wrong = null;                          // why there is no connection: network, tailscale, service
+    this.wrong = null;                          // why there is no connection, see link.js
     this.awake = true;
     this.following = new Set();
     this.failures = 0;
@@ -41,7 +41,7 @@ export class Messenger {
     await this.outbox.put(this.list.get(key));            // before it leaves: after a crash it counts as sent
     let turn;
     try {
-      const with_ = { key, session: this.keep.session(), speak: entry.aloud, device: this.device };
+      const with_ = { key, session: this.keep.session(), speak: entry.aloud, device: this.device, agent: entry.to?.id };
       turn = entry.samples
         ? await this.link.hear(toWav(entry.samples), { ...with_, startedMsAgo: Math.max(0, Math.round(this.clock.now() - entry.speechBegan)) })
         : await this.link.say(entry.typed, with_);
@@ -132,6 +132,7 @@ export class Messenger {
 
   takeNews(turn) {
     const known = this.list.withId(turn.id);
+    if (!known && !isForUs(turn, this.keep.sessionNow())) return;
     if (known) this.list.change(known.key, absorb(known, turn));
     else this.list.put(entryOfResult(turn, this.clock.now(), this.on.aloud()));
     this.on.news(this.list.withId(turn.id), Boolean(known));
@@ -177,7 +178,7 @@ export class Messenger {
   async lookForLink() {
     if (this.looking) return;
     this.looking = true;
-    while (!this.online) {
+    while (!this.online && this.wrong !== "login") {        // after a login the page begins anew
       await this.clock.sleep(LOOK_AGAIN_MS[Math.min(this.failures, LOOK_AGAIN_MS.length - 1)]);
       this.failures += 1;
       const { wrong } = await this.link.health();

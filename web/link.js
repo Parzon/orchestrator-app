@@ -7,17 +7,22 @@ const TURN_WAIT_SECONDS = 8;                                // shorter: a link t
                                                            // Wi-Fi to mobile data is noticed only when time is up
 const SLACK_MS = 4000;
 
-/** `why`: "network" (this device has none), "tailscale" (the way to the server is closed), or "service" (the server
-    is there, the orchestrator is not). */
+/** `why`: "network" (this device has none), "tailscale" or "server" (the way there is closed), "service" (the server is
+    there, the orchestrator is not), or "login" (the door in front of it wants a login; nothing was lost). */
 export class Unreachable extends Error {
   constructor(why = "tailscale") { super("The orchestrator cannot be reached."); this.why = why; }
 }
 
-const isHere = () => /^(127\.|localhost$)/.test(globalThis.location?.hostname ?? "");
-const whyLost = () => (globalThis.navigator?.onLine === false ? "network" : isHere() ? "service" : "tailscale");
+const host = () => globalThis.location?.hostname ?? "";
+const isHere = () => /^(127\.|localhost$)/.test(host());
+const whyLost = () => (globalThis.navigator?.onLine === false ? "network" : isHere() ? "service" : host().endsWith(".ts.net") ? "tailscale" : "server");
 
 export class Link {
-  constructor(fetcher = (...given) => fetch(...given)) { this.fetcher = fetcher; this.waits = new Set(); }
+  constructor(fetcher = (...given) => fetch(...given)) {
+    this.fetcher = fetcher;
+    this.waits = new Set();
+    this.door = null;                                       // { panel }: where the login in front of us has its pages
+  }
 
   /** The network has changed: what waits on the old one is given up now and asked again. */
   hurry() { for (const wait of this.waits) wait.abort(); }
@@ -31,6 +36,8 @@ export class Link {
     try {
       response = await this.fetcher(path, { method, headers, body, cache: "no-store", signal: wait.signal });
     } catch { throw new Unreachable(whyLost()); } finally { clearTimeout(timer); this.waits.delete(wait); }
+    if (response.headers.has("x-front-door")) this.door = { panel: response.headers.get("x-front-door-panel") };
+    if (response.status === 401) throw new Unreachable("login");
     if ([502, 503, 504].includes(response.status) && !(response.headers.get("content-type") ?? "").includes("json")) throw new Unreachable("service");
     return response;
   }
@@ -46,11 +53,14 @@ export class Link {
   post(path, value) { return this.json(path, { method: "POST", type: "application/json", body: JSON.stringify(value) }); }
 
   /** `key` is the name of this request, 32 hexadecimal digits. The same one again is the same request: the orchestrator
-      does it once and answers with the turn it has, however often the link breaks. */
-  say(text, { key, session, speak, device }) { return this.post(`/api/say?key=${key}`, { text, session, speak, device }); }
+      does it once and answers with the turn it has, however often the link breaks. With `agent` the words go to that
+      agent and nobody chooses. */
+  say(text, { key, session, speak, device, agent }) {
+    return this.post(`/api/say?${new URLSearchParams({ key, ...(agent ? { agent } : {}) })}`, { text, session, speak, device });
+  }
 
-  hear(wav, { key, session, speak, device, startedMsAgo }) {
-    const query = new URLSearchParams({ key, session, speak: speak ? "1" : "0", device, started_ms_ago: String(startedMsAgo) });
+  hear(wav, { key, session, speak, device, startedMsAgo, agent }) {
+    const query = new URLSearchParams({ key, session, speak: speak ? "1" : "0", device, started_ms_ago: String(startedMsAgo), ...(agent ? { agent } : {}) });
     return this.json(`/api/hear?${query}`, { method: "POST", type: "audio/wav", body: wav, within: 60_000 });
   }
 
@@ -88,7 +98,8 @@ export class Link {
     return { items, last };
   }
 
-  async agents() { return (await this.json("/api/agents")).agents ?? []; }
+  /** The agents, what they do and what is going on; as soon as it is newer than `version`, or after a while. */
+  crew(version) { return this.json(`/api/agents${version ? `?after=${version}` : ""}`, { within: WAIT_SECONDS * 1000 + SLACK_MS }); }
 
   /** `wrong` is null when the orchestrator answers, otherwise why not. Only one that remembers keys may be sent the same
       request twice. */

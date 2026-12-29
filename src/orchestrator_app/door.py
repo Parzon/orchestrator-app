@@ -52,6 +52,8 @@ class Door(ThreadingHTTPServer):
         self.pretend = pretend
         self.delay_seconds = 0.0
         """How long every answer is held back: the way from a phone on mobile data."""
+        self.wants_login = False
+        """Answer like the login in front of the real one: 401 to everything, with its page for addresses of pages."""
         self.lose_next_answer = False
         """Take the next speech but hang up before answering, as when the connection breaks at the worst moment."""
 
@@ -84,11 +86,21 @@ class _Handler(BaseHTTPRequestHandler):
                 f"localhost:{self.server.port}",
             ):
                 raise RefusedError(403, "this host name is not allowed")
+            if self.server.wants_login:
+                self._login(urlsplit(self.path).path)
+                return
             how(urlsplit(self.path))
         except RefusedError as error:
             self._json({"error": str(error)}, error.status)
         except UnknownError as error:
             self._json({"error": str(error)}, 404)
+
+    def _login(self, path: str) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.command == "POST" or path == "/health" or path.startswith("/api/"):
+            self._json({"error": "Please log in again."}, 401)
+        else:
+            self._send(401, TYPES[".html"], b"<!doctype html><title>Login</title><p>Please log in")
 
     def _get(self, url: Any) -> None:
         pretend = self.server.pretend
@@ -102,7 +114,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/news":
             self._json(pretend.news(after, wait))
         elif url.path == "/api/agents":
-            self._json({"agents": pretend.agents})
+            self._json(pretend.crew(after, wait if "after" in query else 0))
         elif url.path == "/health":
             self._json({"ok": True, "remembers_keys": pretend.remembers_keys})
         else:
@@ -127,7 +139,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         given = json.loads(body)
         if url.path == "/api/say":
-            self._json(pretend.say(given["text"], dict(parse_qsl(url.query)).get("key", "")), 201)
+            query = dict(parse_qsl(url.query))
+            self._json(pretend.say(given["text"], query.get("key", ""), query.get("agent", "")), 201)
             return
         found = _TURN.fullmatch(url.path)
         if not found or not found[3]:
@@ -164,6 +177,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, kind: str, body: bytes) -> None:
         self.send_response(status)
+        if self.server.wants_login:
+            self.send_header("X-Front-Door", "login")
         for name, text in {**SECURITY, "Content-Type": kind, "Content-Length": str(len(body))}.items():
             self.send_header(name, text)
         self.end_headers()

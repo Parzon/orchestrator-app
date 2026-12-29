@@ -58,6 +58,8 @@ flowchart TD
 | Module | One job | Pure? |
 |---|---|---|
 | `app.js` | Put the parts together | no |
+| `page.js` | Which of the two pages is seen, and the way back | history is given |
+| `captain.js` | What the main agent is called | storage is given |
 | `controls.js` | Touches, keys, buttons, the keyboard of the phone | no |
 | `link.js` | The orchestrator over HTTP; what is wrong when it cannot be reached | no |
 | `mouth.js` | Play one sentence with one `<audio>` element, and know its level | no |
@@ -82,6 +84,12 @@ flowchart TD
 | `talk/list.js` | The exchanges on the screen; the only writer of them | yes |
 | `talk/entries.js` | What one exchange is and what can be said about it | yes |
 | `talk/face.js` | State to look and one line of words | yes |
+| `home/crew.js` | From the registry's answer to the agents as the owner thinks of them; headline and lines | yes |
+| `home/ring.js` | Where each name stands round the globe, and which one a finger means | yes |
+| `home/watch.js` | Ask how the agents are while somebody looks | world is given |
+| `home/home.js` | Draw the first page; light that travels with the work | no |
+| `home/card.js` | One agent: what it does, three questions, its last results | no |
+| `screen/parts.js` | Small pieces of the page that several screens use | document is given |
 | `screen/view.js` | Draw the state into the page | no |
 | `screen/markdown.js` | The Markdown of agents as elements, never as HTML | document is given |
 | `screen/globe.js` | The globe | no |
@@ -112,6 +120,8 @@ stateDiagram-v2
 ```
 
 **End of speech.** Frames of 32 ms. Silero gives a probability; three frames above 0.5 begin a sentence, one second below 0.35 ends it. A frame that is much softer than the speaker (below a fifth) counts as silence even if it is speech: the television in the background must not hold the microphone open. In less than 0.19 s of speech there is no word.
+
+**The first page.** `GET /api/agents` is the only list of agents. Entries with one name are one agent; its state is the louder one. Names stand in two arcs, at least 40 points apart on a phone, in the order of the registry, so an agent never moves. A ray runs only while its agent works. When nothing happens, no picture is drawn at all: the globe turns for 20 seconds after a touch and while somebody works.
 
 **What the globe shows.** A texture of 32 bands and 48 moments (1.5 s) holds the sound that was really heard or played. Longitude is the band, latitude the age. From the poles to the middle when the owner speaks, from the middle to the poles when the orchestrator does. The scale around it: share of the answer that was spoken, or how much of the pause is left before a hands-free sentence is sent.
 

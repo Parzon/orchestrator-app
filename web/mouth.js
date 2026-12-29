@@ -3,10 +3,13 @@
 
 import { levelOf } from "./ear/listener.js";
 import { bandsOf } from "./ear/spectrum.js";
+import { toWav } from "./ear/wav.js";
 
 const LOOK = 512;
 const ECHO_MS = 700;                      // so long after a sound its echo can still come out of the microphone: the way
-                                          // through a Bluetooth speaker, and frames that a busy device handles late
+                                          // through a Bluetooth speaker takes a third of a second
+const LATE_MS = 60;                       // the two clocks are not better known than this
+const KEPT_MS = 20_000;                   // sentences played longer ago than this are forgotten
 
 /** The samples and rate of a WAV file with 16-bit samples. Throws if it is something else. */
 export function readWav(buffer) {
@@ -27,11 +30,28 @@ export function readWav(buffer) {
   throw new Error("the answer's sound is empty");
 }
 
+const SILENT_SHARE = 0.02;                // of the loudest moment: -34 dB, below it there is no speech
+const BEFORE_S = 0.04;                    // of the silence round a sentence that stays: soft consonants live there
+export const AFTER_S = 0.09;
+
+/** The sentence without the silence round it: voices put very different pauses there, and the first sound should not
+    begin with one. `cut` is what was taken away at the beginning, in seconds. */
+export function trimmed({ rate, samples }) {
+  const step = Math.round(rate / 100);
+  const levels = Array.from({ length: Math.ceil(samples.length / step) }, (_, i) => levelOf(samples.subarray(i * step, (i + 1) * step)));
+  const least = levels.reduce((most, level) => Math.max(most, level), 0) * SILENT_SHARE;
+  const first = levels.findIndex((level) => level > least);
+  if (first < 0) return { rate, samples, cut: 0 };
+  const from = Math.max(0, first * step - Math.round(BEFORE_S * rate));
+  const to = Math.min(samples.length, (levels.findLastIndex((level) => level > least) + 1) * step + Math.round(AFTER_S * rate));
+  return { rate, samples: samples.slice(from, to), cut: from / rate };
+}
+
 export class Mouth {
   constructor(element, { silence, now = () => performance.now() }) {
     this.element = element;
     this.now = now;
-    this.tail = { until: 0, level: 0 };
+    this.spans = [];                      // what was in the air: { sound, began, until }, times in ms of now()
     this.silence = silence;
     this.sound = null;
     this.unlocked = false;
@@ -49,13 +69,13 @@ export class Mouth {
   /** Play one WAV file. Resolves with "ended", "stopped" or "blocked" (the browser wants a touch first). */
   async play(bytes) {
     this.stop();
-    const sound = readWav(bytes);
-    const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+    const sound = trimmed(readWav(bytes));
+    const url = URL.createObjectURL(new Blob([toWav(sound.samples, sound.rate)], { type: "audio/wav" }));
     this.sound = sound;
     const over = new Promise((resolve) => {
       this.finish = (how) => {
         if (this.sound !== sound) return;
-        this.tail = { until: this.now() + ECHO_MS, level: this.loudest() };
+        this.rests();
         this.sound = null;
         this.element.onended = this.element.onerror = null;
         this.element.pause();
@@ -66,20 +86,20 @@ export class Mouth {
     this.element.onended = () => this.finish("ended");
     this.element.onerror = () => this.finish("stopped");
     this.element.src = url;                                   // set again each time, which some iPhones need
-    try { await this.element.play(); this.unlocked = true; } catch (error) {
+    try { await this.element.play(); this.unlocked = true; this.sounds(); } catch (error) {
       if (this.sound === sound && error.name === "NotAllowedError") this.finish("blocked");
     }
     return over;
   }
 
   /** Hold it, as somebody has begun to speak. */
-  pause() { if (this.sound) this.element.pause(); }
+  pause() { if (this.sound) { this.rests(); this.element.pause(); } }
 
   /** It was only a noise: a little back, and on. */
   resume() {
     if (!this.sound) return;
     this.element.currentTime = Math.max(0, this.element.currentTime - 0.4);
-    this.element.play().catch(() => this.finish("blocked"));
+    this.element.play().then(() => this.sounds(), () => this.finish("blocked"));
   }
 
   stop() { this.finish?.("stopped"); }
@@ -93,19 +113,31 @@ export class Mouth {
     return samples.subarray(from, from + Math.round((LOOK * rate) / 16000));
   }
 
-  /** The loudest moment of what was played in the last ECHO_MS. */
-  loudest() {
-    const { rate, samples } = this.sound;
-    const end = Math.floor(this.element.currentTime * rate) + LOOK;
-    let level = 0;
-    for (let from = Math.max(0, end - Math.round((ECHO_MS / 1000) * rate)); from < Math.min(end, samples.length); from += LOOK) level = Math.max(level, levelOf(samples.subarray(from, from + LOOK)));
-    return level;
+  /** From now on this sentence is in the air. */
+  sounds() {
+    if (!this.sound) return;
+    const now = this.now();
+    this.spans = [...this.spans.filter(({ until }) => until > now - KEPT_MS), { sound: this.sound, began: now - this.element.currentTime * 1000, from: now, until: Infinity }];
   }
 
-  /** How loud an echo of the answer may be now, or null when there can be none any more. */
-  get level() {
-    const tail = this.now() < this.tail.until ? this.tail.level : null;
-    return this.isPlaying ? Math.max(this.loudest(), tail ?? 0) : tail;
+  /** And now it is not any more. */
+  rests() {
+    const span = this.spans.at(-1);
+    if (span?.until === Infinity) span.until = this.now();
+  }
+
+  /** How loud an echo of the answer may have been at the moment `at`, or null when there was none: the loudest of the
+      ECHO_MS before it, read from the sound itself and not from how it goes on now. */
+  levelAt(at) {
+    let level = null;
+    for (const { sound: { rate, samples }, began, from, until } of this.spans) {
+      const [first, last] = [Math.max(from, at - ECHO_MS), Math.min(until, at + LATE_MS)];
+      if (first > last) continue;
+      level ??= 0;
+      const end = Math.min(samples.length, ((last - began) / 1000) * rate);
+      for (let i = Math.max(0, Math.floor(((first - began) / 1000) * rate)); i < end; i += LOOK) level = Math.max(level, levelOf(samples.subarray(i, i + LOOK)));
+    }
+    return level;
   }
 
   get bands() { return this.isPlaying ? bandsOf(this.piece(), this.sound.rate) : null; }

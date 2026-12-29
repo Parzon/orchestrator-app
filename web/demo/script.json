@@ -3,47 +3,301 @@
   "agents": [
     {
       "id": "briefing",
-      "name": "Briefing",
-      "good_for": "news and the plan of the day",
+      "name": "News",
+      "group": "every-day",
+      "about": "Collects what is new every morning and reads it to you.",
+      "good_for": "Collects what is new every morning and reads it to you.",
       "examples": [
-        "What is on today?",
-        "Read me the news",
-        "What did I miss this week?"
+        "What is in the news this morning?",
+        "What did I miss this week?",
+        "Read me the first one"
       ],
-      "slow": false
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
     },
     {
-      "id": "house",
-      "name": "House",
-      "good_for": "lights, doors, heating",
+      "id": "day",
+      "name": "Your day",
+      "group": "every-day",
+      "about": "Knows your appointments and what waits for you.",
+      "good_for": "Knows your appointments and what waits for you.",
       "examples": [
-        "Turn off the light in the kitchen",
-        "Unlock the front door",
-        "How warm is it upstairs?"
+        "What is on today?",
+        "What is waiting for me?",
+        "When is the dentist?"
       ],
-      "slow": false
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": [],
+      "minutes_ago": 95,
+      "result": {
+        "asked": "What is on today?",
+        "text": "You have two things today. The dentist is at eleven, and Mira comes for dinner at seven.",
+        "show": "| Time | What |\n|---|---|\n| 11:00 | Dentist, Hill Street 4 |\n| 19:00 | Mira, dinner here |"
+      }
     },
     {
       "id": "brain",
       "name": "Second Brain",
-      "good_for": "your notes and papers",
+      "group": "every-day",
+      "about": "Keeps your notes and finds them again.",
+      "good_for": "Keeps your notes and finds them again.",
       "examples": [
         "Delete the note about the drill",
         "When does my passport run out?",
         "What did I write about the garden?"
       ],
-      "slow": false
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "tutor",
+      "name": "Tutor",
+      "group": "every-day",
+      "about": "Asks you questions until you know it.",
+      "good_for": "Asks you questions until you know it.",
+      "examples": [
+        "Quiz me",
+        "What is due today?",
+        "Give me a hint"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "meetings",
+      "name": "Meetings",
+      "group": "every-day",
+      "about": "Remembers who promised what.",
+      "good_for": "Remembers who promised what.",
+      "examples": [
+        "What did I promise this week?",
+        "What did we decide about the shelves?",
+        "Write up the last meeting"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "ideas",
+      "name": "Ideas",
+      "group": "every-day",
+      "about": "Keeps an idea in your own words.",
+      "good_for": "Keeps an idea in your own words.",
+      "examples": [
+        "Which ideas are open?",
+        "I have an idea",
+        "Read me the last one"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "posts",
+      "name": "Posts",
+      "group": "making",
+      "about": "Writes posts from your diary, for you to approve.",
+      "good_for": "Writes posts from your diary, for you to approve.",
+      "examples": [
+        "What waits for my approval?",
+        "Read me the newest draft",
+        "Add this to my diary"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "studio",
+      "name": "Studio",
+      "group": "making",
+      "about": "Makes short films from your scripts.",
+      "good_for": "Makes short films from your scripts.",
+      "examples": [
+        "How far is the film?",
+        "Make the film about the river",
+        "Which films are finished?"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "films",
+      "name": "Films",
+      "group": "making",
+      "about": "Plans films about astronomy and philosophy.",
+      "good_for": "Plans films about astronomy and philosophy.",
+      "examples": [
+        "Which films are planned?",
+        "How does the one about the Dipper begin?",
+        "What is next?"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "papers",
+      "name": "Papers",
+      "group": "making",
+      "about": "Prepares a release note every month and checks its numbers.",
+      "good_for": "Prepares a release note every month and checks its numbers.",
+      "examples": [
+        "Is my paper ready?",
+        "What is next for the release?",
+        "Am I late?"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": [],
+      "doing": "Checks the numbers",
+      "minutes": 4
+    },
+    {
+      "id": "publisher",
+      "name": "Publisher",
+      "group": "making",
+      "about": "Brings finished films and posts out, never without your yes.",
+      "good_for": "Brings finished films and posts out, never without your yes.",
+      "examples": [
+        "What is ready to go out?",
+        "What went out this week?",
+        "Show me the film about the Dipper"
+      ],
+      "slow": false,
+      "state": "needs-you",
+      "problem": null,
+      "last_at": null,
+      "results": [],
+      "needs": "A film is ready to go out."
+    },
+    {
+      "id": "voice",
+      "name": "My voice",
+      "group": "making",
+      "about": "A copy of your voice that reads your scripts.",
+      "good_for": "A copy of your voice that reads your scripts.",
+      "examples": [
+        "Is my voice ready?",
+        "What was it used for?",
+        "How far is it?"
+      ],
+      "slow": false,
+      "state": "off",
+      "problem": "Not learned yet.",
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "house",
+      "name": "Server",
+      "group": "server",
+      "about": "Watches this machine: heat, disk, what failed.",
+      "good_for": "Watches this machine: heat, disk, what failed.",
+      "examples": [
+        "Turn off the light in the kitchen",
+        "Unlock the front door",
+        "How warm is it upstairs?"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "night",
+      "name": "Night shift",
+      "group": "server",
+      "about": "Builds small programs while you sleep.",
+      "good_for": "Builds small programs while you sleep.",
+      "examples": [
+        "How is the night shift doing?",
+        "Is a task stuck?",
+        "What was finished last night?"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": [],
+      "doing": "Task 3 of 9",
+      "minutes": 12
+    },
+    {
+      "id": "tests",
+      "name": "Tests",
+      "group": "server",
+      "about": "Tries whether everything still works together.",
+      "good_for": "Tries whether everything still works together.",
+      "examples": [
+        "Does everything still work?",
+        "Which tests fail?",
+        "Run them again"
+      ],
+      "slow": false,
+      "state": "broken",
+      "problem": "One of 41 tests fails.",
+      "last_at": null,
+      "results": []
     },
     {
       "id": "research",
-      "name": "Research",
-      "good_for": "questions that need reading",
+      "name": "Plans",
+      "group": "server",
+      "about": "Reads for you and keeps the list of what you want to build.",
+      "good_for": "Reads for you and keeps the list of what you want to build.",
       "examples": [
         "Compare heat pumps for a small house",
         "Find out how swifts sleep",
-        "Read up on slate roofs"
+        "What is planned?"
       ],
-      "slow": true
+      "slow": true,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
+    },
+    {
+      "id": "app",
+      "name": "App",
+      "group": "hidden",
+      "about": "How to use this app.",
+      "good_for": "How to use this app.",
+      "examples": [
+        "How do I put you on my Home Screen?"
+      ],
+      "slow": false,
+      "state": "ready",
+      "problem": null,
+      "last_at": null,
+      "results": []
     }
   ],
   "turns": [
@@ -221,5 +475,13 @@
       "file": "the-first-is-a-battery-that-charges-in-t.wav",
       "seconds": 4.33
     }
+  },
+  "overall": {
+    "well": true,
+    "text": "All is well."
+  },
+  "captain": {
+    "name": "Captain",
+    "spoken": "the Captain"
   }
 }

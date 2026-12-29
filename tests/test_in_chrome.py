@@ -63,6 +63,7 @@ def start(door: Door, tmp_path: Path) -> Iterator:
         before: str = "",
         allow: bool = True,
         size=(393, 852),
+        home: bool = False,
     ) -> Chrome:
         microphone = recording(tmp_path / "microphone.wav", *(parts or (30.0,)), noise_db=noise_db)
         chrome = Chrome(PROGRAM or "google-chrome", microphone, allow)
@@ -73,6 +74,8 @@ def start(door: Door, tmp_path: Path) -> Iterator:
         if before:
             chrome.call("Page.addScriptToEvaluateOnNewDocument", source=before)
         chrome.open(f"http://127.0.0.1:{door.port}/{query}")
+        if not home:
+            chrome.run("orchestratorApp.page.talk()")
         return chrome
 
     yield begin
@@ -220,14 +223,23 @@ localStorage.setItem('settings', JSON.stringify({ free: true, interrupt: true })
 """
 
 
-def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend):
-    chrome = start(1.0, "today", 25.0, before=RAW_ECHO)
+# a phone that is busy with something else: the page gets no time for most of a second, again and again
+BUSY = "setInterval(() => { const end = performance.now() + %d; while (performance.now() < end); }, %d);"
+
+
+@pytest.mark.parametrize(
+    "busy", ["", BUSY % (300, 400), BUSY % (900, 1100)], ids=["idle", "busy", "very busy"]
+)
+def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend, busy):
+    """The worst thing that can happen in hands-free. No echo cancelling at all, and a page that is always late."""
+    chrome = start(1.0, "today", 60.0, before=RAW_ECHO)
     chrome.tap("#globe")
-    chrome.until(f"{TALK}.speaker.isSpeaking && {TALK}.ears.isOpen")
-    chrome.until("echoes >= 2 && orchestratorApp.talk.ears.level > 0.01")
-    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'")
-    assert len(pretend.received.speech) == 1
+    chrome.until(f"{TALK}.speaker.isSpeaking && {TALK}.ears.isOpen", 30)
+    chrome.run(f"{busy} 1")
+    chrome.until("echoes >= 2 && orchestratorApp.talk.ears.level > 0.01", 30)
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'", 40)
     assert played_twice(pretend)
+    assert len(pretend.received.speech) == 1
 
 
 def test_a_touch_interrupts_and_listens(start, pretend):
@@ -310,6 +322,31 @@ def test_words_survive_a_closed_app_without_a_server(start, door, pretend):
     again.server_close()
 
 
+def test_the_login_in_front_costs_no_words(start, door, pretend):
+    chrome = start("today", 25.0)
+    chrome.until("Boolean(navigator.serviceWorker.controller)")
+    door.wants_login = True
+    chrome.run(f"{TALK}.type('What is on today?'), 1")
+    chrome.until("document.title === 'Login'")  # the page of the door, not our kept copy
+    door.wants_login = False
+    chrome.call("Page.reload")
+    chrome.until(f"globalThis.orchestratorApp && {LAST}?.id", 20)
+    assert pretend.received.typed == ["What is on today?"]
+
+
+def test_other_pages_of_the_same_address_are_left_alone(start, door):
+    chrome = start(30.0)
+    chrome.until("Boolean(navigator.serviceWorker.controller)")
+    chrome.run(
+        "fetch('/panel/api/state').catch(() => {}), fetch('/demo/script.json').then((response) => response.text())"
+    )
+    kept = chrome.run(
+        "caches.open('app').then((cache) => cache.keys()).then((keys) => keys.map((key) => new URL(key.url).pathname))"
+    )
+    assert "/app.js" in kept
+    assert not [path for path in kept if path.startswith(("/panel", "/demo", "/api", "/front-door"))]
+
+
 @pytest.mark.parametrize("delay_seconds", [0.05, 0.15])
 def test_over_a_slow_way_every_sentence_is_heard(start, door, pretend, delay_seconds):
     chrome = start("today", 25.0)
@@ -381,6 +418,128 @@ def test_the_newest_words_stay_in_sight(start):
     assert chrome.run("document.querySelector('.show').open") is True
 
 
+HOME = "orchestratorApp.home"
+
+
+def test_the_first_page_shows_the_agents_and_what_is_going_on(start):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    text = chrome.run("document.getElementById('home').innerText")
+    for words in (
+        "16 agents, 2 at work",
+        "1 agent needs you. The server is well.",
+        "Task 3 of 9, 12 min",
+        "broken: One of 41 tests fails.",
+    ):
+        assert words in text
+    assert (
+        chrome.run("document.getElementById('middle').innerText.replace(/\\s+/g, ' ')")
+        == "Talk to the Captain"
+    )
+    assert chrome.run(f"{TALK}.ears.isOpen") is False
+
+
+def test_one_tap_on_the_globe_and_he_can_talk_and_the_way_back(start, pretend):
+    chrome = start("today", 30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    chrome.tap("#globe")
+    chrome.until(
+        f"{TALK}.take?.heard && !orchestratorApp.page.isHome && orchestratorApp.globe.at.radius > 120"
+    )
+    time.sleep(1.4)
+    chrome.tap("#globe")
+    chrome.until(f"{TALK}.speaker.isSpeaking", 20)
+    chrome.run("history.back()")  # the back gesture of the phone
+    chrome.until("orchestratorApp.page.isHome")
+    assert chrome.run(f"{TALK}.speaker.isSpeaking") is True, "the talk goes on"
+    assert chrome.run("document.getElementById('middle').innerText") == "Speaking"
+    chrome.until(f"!{TALK}.speaker.isSpeaking", 20)
+    chrome.tap("#globe")
+    chrome.until("!orchestratorApp.page.isHome")
+    chrome.tap("#to-home")
+    chrome.until("orchestratorApp.page.isHome")
+
+
+def test_a_finger_on_the_ring_shows_the_name_and_opens_the_agent(start, pretend):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    places = chrome.run(f"{HOME}.places.map((place) => [place.one.name, place.side, place.x, place.y])")
+    box = chrome.run(
+        "(() => { const b = document.getElementById('ring').getBoundingClientRect(); return [b.left, b.top]; })()"
+    )
+    [(_, side, x, y)] = [place for place in places if place[0] == "Publisher"]
+    at = {"x": box[0] + x + (40 if side == "right" else -40), "y": box[1] + y + 14}
+    chrome.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[at])
+    chrome.until("document.getElementById('middle').innerText === 'Publisher'")
+    chrome.up()
+    chrome.until("document.getElementById('card').open")
+    text = chrome.run("document.getElementById('card').innerText")
+    assert "needs you: A film is ready to go out." in text
+    assert "What is ready to go out?" in text
+    chrome.run("document.querySelector('#card-ask button').click()")
+    chrome.until(f"{LAST}?.id")
+    assert pretend.received.addressed == ["publisher"]
+    assert chrome.run("orchestratorApp.page.isHome") is False
+
+
+def test_talk_to_one_agent_until_told_otherwise(start, pretend):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    chrome.run(f"{HOME}.open({HOME}.crew.find((one) => one.name === 'Your day'))")
+    chrome.until("document.getElementById('card').open")
+    assert "Table, 2 rows" in chrome.run("document.getElementById('card').innerText")
+    time.sleep(0.6)  # the sheet has risen
+    chrome.tap("#card-talk")
+    chrome.until("document.getElementById('to').innerText.includes('Your words go to Your day')")
+    for words in ("hello", "and tomorrow?"):
+        chrome.run(f"{TALK}.type('{words}')")
+    chrome.tap("#to-nobody")
+    chrome.run(f"{TALK}.type('thank you')")
+    chrome.until(f"{TALK}.list.all().every((entry) => entry.id)")
+    assert pretend.received.addressed == ["day", "day"]
+    assert pretend.received.typed == ["hello", "and tomorrow?", "thank you"]
+
+
+def test_work_that_is_handed_over_is_seen(start):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    chrome.run(
+        f"globalThis.sent = []; const send = {HOME}.send.bind({HOME}); {HOME}.send = (id, back) => {{ sent.push(`${{id}} ${{back ? 'back' : 'out'}}`); send(id, back); }}; {TALK}.type('What is on today?'), 1"
+    )
+    chrome.until("sent.length === 2", 20)
+    assert chrome.run("sent") == ["briefing out", "briefing back"]
+
+
+def test_the_globe_rests_when_nothing_happens(start):
+    """Light on the battery: not a single picture is drawn."""
+    chrome = start(30.0)
+    chrome.run(
+        "orchestratorApp.globe.stirred = -1e9; orchestratorApp.watch.answer = { agents: [] }; orchestratorApp.watch.look(false); orchestratorApp.globe.setBusy(0); globalThis.drawn = 0; const { globe } = orchestratorApp; const draw = globe.draw.bind(globe); globe.draw = () => { drawn += 1; draw(); }, 1"
+    )
+    chrome.until("!orchestratorApp.globe.moves", 20)
+    before = chrome.run("drawn")
+    time.sleep(1.5)
+    assert chrome.run("drawn") == before
+    chrome.run("orchestratorApp.globe.stir()")
+    chrome.until(f"drawn > {before}")
+
+
+CHECK_HOME = """(() => {
+  const wrong = [];
+  const boxes = [...document.querySelectorAll('.name')].map((name) => [name.textContent, name.getBoundingClientRect()]);
+  const box = (id) => document.getElementById(id).getBoundingClientRect();
+  const [globe, facts, lines] = [box('globe'), box('summary'), box('lines')];
+  const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  boxes.forEach(([name, at], i) => {
+    if (at.left < 0 || at.right > innerWidth) wrong.push(`${name} is outside`);
+    if (meet(at, globe)) wrong.push(`${name} lies on the globe`);
+    if (lines.width && meet(at, lines)) wrong.push(`${name} lies on the lines`);
+    if (meet(at, facts)) wrong.push(`${name} lies on the headline`);
+    for (const [other, there] of boxes.slice(i + 1)) if (meet(at, there)) wrong.push(`${name} and ${other}`);
+  });
+  if (document.documentElement.scrollHeight > innerHeight + 1) wrong.push('it scrolls');
+  return wrong;
+})()"""
 CHECK_SCREEN = """(() => {
   const wrong = [];
   if (document.documentElement.scrollWidth > innerWidth) wrong.push('wider than the screen');
@@ -397,7 +556,18 @@ CHECK_SCREEN = """(() => {
 
 
 @pytest.mark.parametrize(
-    "size", [(320, 568), (375, 667), (440, 956), (852, 393), (834, 1194), (1194, 834), (1440, 900)]
+    "size",
+    [
+        (320, 568),
+        (375, 667),
+        (440, 956),
+        (852, 393),
+        (834, 1194),
+        (1194, 834),
+        (1024, 768),
+        (1366, 700),
+        (1440, 900),
+    ],
 )
 def test_everything_fits_and_can_be_touched(start, size):
     chrome = start(30.0, size=size)
@@ -407,8 +577,12 @@ def test_everything_fits_and_can_be_touched(start, size):
     time.sleep(0.5)
     assert chrome.run(CHECK_SCREEN) == []
     chrome.run("document.getElementById('more').click()")
-    chrome.until("document.querySelectorAll('#agents li').length === 4")
+    chrome.until("document.getElementById('sheet').open")
     assert chrome.run(CHECK_SCREEN) == []
+    chrome.run("document.getElementById('sheet').close(), orchestratorApp.page.home()")
+    chrome.until("orchestratorApp.page.isHome && document.querySelectorAll('.name').length === 16")
+    time.sleep(0.4)
+    assert chrome.run(CHECK_HOME) == []
 
 
 def test_with_reduced_motion_the_globe_stands_still(start):

@@ -16,6 +16,12 @@ export class CrewWatch {
     if (wanted && !this.looking) void this.keepLooking();
   }
 
+  /** Ask at once, whatever we know: the owner has logged in, and more may be shown. */
+  async again() {
+    if (!this.wanted) { if (this.answer) this.answer.version = 0; return; }
+    try { this.answer = await this.link.crew(0); this.changed(); } catch { /* the next look brings it */ }
+  }
+
   async keepLooking() {
     this.looking = true;
     while (this.wanted) {

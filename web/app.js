@@ -54,6 +54,7 @@ const view = new View(talk, globe, captain);
 const awake = new Awake();
 const stayAwake = () => awake.keep(talk.visible && talk.running);
 const watch = new CrewWatch({ link, clock, changed });
+link.onOwner = () => { void talk.messenger.unlocked(); void watch.again(); };
 const page = new Page({ body: document.body, history, window, changed: () => { watch.look(talk.visible && document.body.classList.contains("home")); changed(); } });
 const card = new Card({
   clock,

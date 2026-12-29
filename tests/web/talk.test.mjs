@@ -582,7 +582,7 @@ test("which characters have been spoken: by the word times, by length without th
 });
 
 test("what came of words over an answer", () => {
-  const entry = { delivery: "arrived", state: "hearing", heard: "", kind: "turn", event: null, steps: [] };
+  const entry = { delivery: "arrived", state: "hearing", heard: "", kind: "turn", event: null, steps: [], locked: [] };
   const considered = { ...entry, heard: "yes", state: "thinking", event: "working", steps: [{ agent: "voice", state: "working" }] };
   assert.equal(verdictOf(considered), null, "the Captain still thinks about whether that was meant for him");
   assert.equal(verdictOf({ ...considered, steps: [...considered.steps, { agent: "news", state: "working" }] }), "for-us");

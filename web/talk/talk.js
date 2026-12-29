@@ -390,12 +390,18 @@ export class Talk {
     const entry = this.list.get(key);
     if (!entry?.confirm || entry.answering) return;
     this.speaker.quiet();
-    this.list.change(key, { answering: true, aloud: this.settings.voice, next: entry.sounds.length });
+    this.list.change(key, { answering: true, notice: null, aloud: this.settings.voice, next: entry.sounds.length });
     try {
       this.messenger.move(key, await this.link.confirm(entry.id, entry.confirm.id, yes));
       void this.messenger.follow(key);
     } catch (error) { this.list.change(key, { notice: error.message }); }
     this.list.change(key, { answering: false });
+  }
+
+  /** Show the words of an agent that is locked. */
+  async unlock(key) {
+    this.list.change(key, { notice: null });
+    try { await this.link.owner(); } catch (error) { this.list.change(key, { notice: error.message }); }
   }
 
   async stopWork(key) {

@@ -117,8 +117,10 @@ export class View {
     if (entry.saidTo !== null && !now) parts.push(make("p", "cut", "You interrupted here"));
     if (entry.show) parts.push(folded(markdown(document, entry.show)));
     if (entry.problem || entry.notice) parts.push(make("p", "note", entry.notice ?? entry.problem));
-    if (entry.state === "stopped" && !entry.text) parts.push(make("p", "quiet", "Stopped"));
+    if (entry.locked.length) parts.push(make("p", "quiet", "This answer is locked"));
+    else if (entry.state === "stopped" && !entry.text) parts.push(make("p", "quiet", "Stopped"));
     const acts = [];
+    if (entry.locked.length) acts.push(button("Show it with Face ID", "unlock", entry.key));
     if (entry.kind === "work" && entry.state === "working") acts.push(button("Stop this work", "stop-work", entry.key));
     if (entry.more && this.talk.list.last?.key === entry.key) acts.push(button("Read me the rest", "rest", entry.key));
     if (acts.length) parts.push(make("div", "acts", ...acts));

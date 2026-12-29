@@ -2,6 +2,9 @@
 
 What changed for someone using this. Newest first.
 
+## Unreleased
+- A yes that needs Face ID asks for it and goes on. Answers of a locked agent are shown after it.
+
 ## 0.4.0
 - The first page: the Captain and his agents round him, what is going on, who needs you.
 - Speak over an answer and it stops; it knows how far you heard it. A "mhm" lets it go on.

@@ -17,9 +17,14 @@ const host = () => globalThis.location?.hostname ?? "";
 const isHere = () => /^(127\.|localhost$)/.test(host());
 const whyLost = () => (globalThis.navigator?.onLine === false ? "network" : isHere() ? "service" : host().endsWith(".ts.net") ? "tailscale" : "server");
 
+/** The question of the login in front of us, front-door: Face ID or the password. True when it was him. */
+const byTheDoor = async (why) => (await import("/front-door/confirm.js")).confirmOwner(why);
+
 export class Link {
-  constructor(fetcher = (...given) => fetch(...given)) {
+  constructor(fetcher = (...given) => fetch(...given), showFace = byTheDoor) {
     this.fetcher = fetcher;
+    this.showFace = showFace;
+    this.onOwner = () => {};                                // the owner has just shown that it is him
     this.waits = new Set();
     this.door = null;                                       // { panel }: where the login in front of us has its pages
   }
@@ -42,8 +47,21 @@ export class Link {
     return response;
   }
 
-  async json(path, options) {
+  /** Let the owner show that it is him. Some agents are locked until then. */
+  async owner(why) {
+    let isHim;
+    try { isHim = await this.showFace(why); } catch { throw new Error("Face ID could not be asked for. Try again."); }
+    if (isHim) this.onOwner();
+    return isHim;
+  }
+
+  /** Only what the owner sends may bring up the question whether it is him, and once: then the same is sent again. */
+  async json(path, options, mayAsk = options?.method === "POST") {
     const response = await this.ask(path, options);
+    if (mayAsk && response.status === 403 && response.headers.get("x-front-door") === "confirm") {
+      if (!(await this.owner())) throw new Error("Not done, because you did not confirm that it is you.");
+      return this.json(path, options, false);
+    }
     let value;
     try { value = await response.json(); } catch { throw response.ok ? new Unreachable(whyLost()) : new Error(`The orchestrator answered with ${response.status}.`); }
     if (!response.ok) throw new Error(value.error ?? `The orchestrator answered with ${response.status}.`);

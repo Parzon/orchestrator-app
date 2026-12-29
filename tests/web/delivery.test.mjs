@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { faceOf } from "../../web/talk/face.js";
+import { Link, Unreachable } from "../../web/link.js";
+import { answer, settle, world } from "./world.mjs";
+
+const gone = async ({ link }) => { link.there = false; link.wake(); await settle(); };
+const back = async ({ link, clock }) => { link.there = true; await clock.pass(5000); };
+
+test("words said without a connection are kept and go out by themselves when it returns", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", ...answer("One.") });
+  await gone(made);
+  assert.equal(made.talk.online, false);
+  await made.hold();
+  assert.equal(made.talk.list.last.delivery, "kept");
+  assert.equal(made.outbox.kept.size, 1);
+  assert.equal(made.link.named("hear").length, 1, "nothing was tried");
+  await back(made);
+  assert.equal(made.link.named("hear").length, 2);
+  await made.link.update("t2", { heard: "y", ...answer("Two.") });
+  assert.equal(made.outbox.kept.size, 0, "and then they are deleted here");
+});
+
+test("words that may have arrived go out again under the same key", async () => {
+  const made = await world();
+  made.link.there = false;
+  await made.hold();
+  assert.equal(made.talk.list.last.delivery, "kept");
+  await back(made);
+  const [one, two] = made.link.named("hear");
+  assert.equal(one[2].key, two[2].key);
+  assert.deepEqual(new Uint8Array(one[1]), new Uint8Array(two[1]), "and with the same content");
+  assert.equal(made.outbox.kept.size, 0);
+});
+
+test("an orchestrator that does not remember keys is never sent the same words by itself", async () => {
+  const made = await world();
+  made.link.remembers = false;
+  made.link.there = false;
+  await made.hold();
+  await back(made);
+  assert.equal(made.talk.list.last.delivery, "asks");
+  assert.equal(made.link.named("hear").length, 1);
+  await made.talk.decide(made.talk.list.last.key, true);
+  assert.equal(made.link.named("hear").length, 2);
+  assert.ok(made.link.named("hear")[1][2].startedMsAgo > 100_000, "an old yes must not count as an answer");
+});
+
+test("old words are not sent without asking", async () => {
+  const made = await world();
+  await gone(made);
+  await made.hold();
+  await made.clock.pass(180_000);
+  await back(made);
+  assert.equal(made.talk.list.last.delivery, "asks");
+  assert.equal(made.link.named("hear").length, 0);
+  await made.talk.decide(made.talk.list.last.key, false);
+  assert.equal(made.talk.list.all().length, 0);
+  assert.equal(made.outbox.kept.size, 0);
+});
+
+test("the app is killed with words that were not sent, or were on their way: the next start sends them, same key", async () => {
+  for (const onTheirWay of [false, true]) {
+    const first = await world();
+    if (onTheirWay) first.link.hear = () => new Promise(() => {}); else await gone(first);
+    await first.hold();
+    const [{ key }] = await first.outbox.all();
+    const second = await world({ storage: first.storage, outbox: first.outbox, clock: first.clock });
+    assert.deepEqual(second.link.named("hear").map(([, , options]) => options.key), [key]);
+  }
+});
+
+test("it says what is wrong: no network, Tailscale, or the service", async () => {
+  const made = await world();
+  for (const [why, words] of [["tailscale", /^Turn on Tailscale$/], ["network", /no network/], ["service", /does not answer/]]) {
+    made.link.why = why;
+    await gone(made);
+    await made.clock.pass(9000);
+    const { talk } = made;
+    assert.match(faceOf({ mic: "closed", online: talk.online, wrong: talk.messenger.wrong, entry: null }).line, words);
+  }
+  assert.match(faceOf({ mic: "closed", online: false, wrong: "tailscale", entry: { delivery: "kept" } }).line, /Turn on Tailscale. Your words are kept/);
+});
+
+test("the phone changes from Wi-Fi to mobile data in the middle of a turn: it asks again at once", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", state: "working" });
+  made.link.there = false;
+  made.talk.messenger.networkChanged();
+  await settle();
+  assert.equal(made.talk.online, false);
+  made.link.there = true;
+  made.link.turns.set("t1", { ...made.link.turns.get("t1"), ...answer("One."), version: 9 });
+  made.talk.messenger.networkChanged();
+  await settle();
+  assert.deepEqual(made.mouth.played, ["t1/0"], "without waiting for a timer");
+});
+
+test("the connection breaks in the middle of an answer and the turn goes on afterwards", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", state: "working" });
+  await gone(made);
+  made.link.turns.set("t1", { ...made.link.turns.get("t1"), ...answer("One."), version: 9 });
+  await back(made);
+  assert.deepEqual(made.mouth.played, ["t1/0"]);
+});
+
+test("a refusal is shown in the words of the orchestrator and not tried again", async () => {
+  const made = await world();
+  made.link.refuse = "the body is too large";
+  await made.hold();
+  await made.clock.pass(10_000);
+  assert.equal(made.talk.list.last.problem, "the body is too large");
+  assert.equal(made.link.named("hear").length, 1);
+  assert.equal(made.outbox.kept.size, 0);
+});
+
+test("after a new start the last turns are on the screen, silent", async () => {
+  const first = await world();
+  await first.hold();
+  await first.link.update("t1", { heard: "x", ...answer("One.") });
+  const second = await world({ storage: first.storage, outbox: first.outbox, clock: first.clock, link: first.link });
+  assert.equal(second.talk.list.last.text, "One.");
+  assert.equal(second.mouth.played.length, 0);
+});
+
+test("a talk has one name until half an hour has passed", async () => {
+  const { keep, clock } = await world();
+  const name = keep.session();
+  clock.time += 29 * 60_000;
+  assert.equal(keep.session(), name);
+  clock.time += 31 * 60_000;
+  assert.notEqual(keep.session(), name);
+});
+
+const answering = (status, body, type = "application/json") => new Link(async () => new Response(body, { status, headers: { "content-type": type } }));
+
+test("the link: errors in words, a proxy without its service is no connection", async () => {
+  await assert.rejects(answering(400, '{"error":"text must be a text"}').say("x", {}), /text must be a text/);
+  await assert.rejects(answering(502, "<html>", "text/html").say("x", {}), Unreachable);
+  await assert.rejects(answering(200, "<html>", "text/html").say("x", {}), Unreachable);
+  await assert.rejects(new Link(async () => { throw new TypeError("Load failed"); }).say("x", {}), Unreachable);
+  assert.equal(await answering(409, "{}").claim(1, "x"), false);
+  assert.deepEqual(await answering(503, '{"error":"no"}').health(), { wrong: "service", remembers: false });
+  assert.deepEqual(await answering(200, '{"remembers_keys":true}').health(), { wrong: null, remembers: true });
+});

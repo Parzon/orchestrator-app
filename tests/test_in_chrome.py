@@ -1,0 +1,358 @@
+"""The whole app in a real Chrome that hears a recording, against the pretend orchestrator."""
+
+import os
+import shutil
+import threading
+import time
+import wave
+from collections.abc import Iterator
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+from chrome import Chrome
+from sounds import RATE, recording, speech
+
+from orchestrator_app.door import Door
+from orchestrator_app.pretend import Pretend
+
+WEB = Path(__file__).parents[1] / "web"
+PROGRAM = next(
+    (
+        path
+        for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+        if (path := shutil.which(name))
+    ),
+    None,
+)
+if PROGRAM is None and not os.environ.get("GITHUB_ACTIONS"):
+    pytest.skip("Chrome is not here, so the app was NOT tried in a browser", allow_module_level=True)
+
+TALK = "orchestratorApp.talk"
+LAST = f"{TALK}.list.last"
+
+
+def serve(pretend: Pretend, port: int = 0) -> Door:
+    door = Door(WEB, pretend, port)
+    threading.Thread(target=door.serve_forever, args=(0.05,), daemon=True).start()
+    return door
+
+
+@pytest.fixture
+def pretend() -> Pretend:
+    return Pretend(WEB / "demo", speed=3)
+
+
+@pytest.fixture
+def door(pretend: Pretend) -> Iterator[Door]:
+    door = serve(pretend)
+    yield door
+    door.shutdown()
+    door.server_close()
+
+
+@pytest.fixture
+def start(door: Door, tmp_path: Path) -> Iterator:
+    browsers: list[Chrome] = []
+
+    def begin(
+        *parts: str | float,
+        query: str = "",
+        noise_db: float | None = None,
+        before: str = "",
+        allow: bool = True,
+        size=(393, 852),
+    ) -> Chrome:
+        microphone = recording(tmp_path / "microphone.wav", *(parts or (30.0,)), noise_db=noise_db)
+        chrome = Chrome(PROGRAM or "google-chrome", microphone, allow)
+        browsers.append(chrome)
+        chrome.screen(
+            *size, scale=1, mobile=size[0] < 1300
+        )  # few pixels: the globe is drawn without a graphics card
+        if before:
+            chrome.call("Page.addScriptToEvaluateOnNewDocument", source=before)
+        chrome.open(f"http://127.0.0.1:{door.port}/{query}")
+        return chrome
+
+    yield begin
+    for chrome in browsers:
+        problems, asked = chrome.problems, getattr(chrome, "requests", [])
+        chrome.close()
+        assert problems == []
+        assert [
+            url
+            for url in asked
+            if not url.startswith((f"http://127.0.0.1:{door.port}/", "blob:", "data:", "about:", "chrome"))
+        ] == []
+
+
+def played_twice(pretend: Pretend) -> bool:
+    """Two sentences were played to their end, and the orchestrator was told so; the last word of it takes a moment."""
+    end = time.monotonic() + 8
+    while len(pretend.received.played) < 4 and time.monotonic() < end:
+        time.sleep(0.02)
+    assert [(n, event) for _, n, event in pretend.received.played] == [
+        (0, "started"),
+        (0, "ended"),
+        (1, "started"),
+        (1, "ended"),
+    ]
+    return True
+
+
+def seconds_of(sound: bytes) -> float:
+    with wave.open(BytesIO(sound)) as file:
+        assert (file.getnchannels(), file.getsampwidth(), file.getframerate()) == (1, 2, RATE)
+        return file.getnframes() / RATE
+
+
+def test_hold_speak_and_hear_the_answer(start, pretend):
+    chrome = start("today", 20.0)
+    assert chrome.run("orchestratorApp.globe.works")
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    assert "Microphone open" in chrome.run("document.getElementById('mic').innerText")
+    time.sleep(len(speech("today")) / RATE + 0.3)
+    chrome.up()
+    chrome.run(
+        "document.getElementById('globe').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })), 1"
+    )
+    assert (
+        chrome.run(f"{TALK}.take") is None
+    )  # some browsers send a click after a touch: it must not begin a second one
+    chrome.until(f"{TALK}.speaker.isSpeaking")
+    assert chrome.run(f"{TALK}.ears.isOpen") is False
+    chrome.until("orchestratorApp.globe.loud > 0.02")  # the globe shows the voice that is played
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'")
+    assert "two things today" in chrome.run("document.getElementById('talk').innerText")
+    sound, query = pretend.received.speech[0]
+    assert seconds_of(sound) > len(speech("today")) / RATE
+    assert query["speak"] == "1"
+    assert played_twice(pretend)
+
+
+def test_sliding_away_sends_nothing(start, pretend):
+    chrome = start("today", 20.0)
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    chrome.move(20, 60)
+    assert "forget" in chrome.run("document.getElementById('line').innerText")
+    chrome.up()
+    time.sleep(0.5)
+    assert pretend.received.speech == []
+    assert chrome.run(f"{TALK}.ears.isOpen") is False
+
+
+@pytest.mark.parametrize("noise_db", [None, 10, 5])
+def test_hands_free_notices_the_end_of_speech(start, pretend, noise_db):
+    """The sentence is sent whole, about a second after its end, and afterwards it listens again."""
+    before, spoken = 2.0, len(speech("kitchen")) / RATE
+    chrome = start(before, "kitchen", 25.0, query="?mode=free", noise_db=noise_db)
+    chrome.until(f"{TALK}.take?.by === 'free'")
+    chrome.until(f"{TALK}.list.all().length === 1")
+    chrome.until(f"{TALK}.speaker.isSpeaking")
+    assert chrome.run(f"{TALK}.ears.isOpen") is False
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {TALK}.ears.isOpen")
+    assert len(pretend.received.speech) == 1
+    sound, query = pretend.received.speech[0]
+    assert spoken - 0.1 < seconds_of(sound) < spoken + 1.1
+    assert int(query["started_ms_ago"]) < (spoken + 1.7) * 1000
+
+
+def test_noise_alone_is_never_sent(start, pretend):
+    chrome = start(8.0, "today", 1.0, query="?room", noise_db=0)
+    chrome.until(f"{TALK}.ears.isOpen")
+    time.sleep(5)
+    assert pretend.received.speech == []
+
+
+RAW_ECHO = """
+const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = async (wanted) => {
+  const context = new AudioContext(), out = context.createMediaStreamDestination(), delay = context.createDelay(1), gain = context.createGain();
+  delay.delayTime.value = 0.12; gain.gain.value = 0.6; delay.connect(gain).connect(out);
+  context.createMediaStreamSource(await real(wanted)).connect(out);
+  const player = document.getElementById('player');
+  player.addEventListener('playing', () => { context.createMediaStreamSource(player.captureStream()).connect(delay); globalThis.echoes = (globalThis.echoes ?? 0) + 1; });
+  return out.stream;
+};
+localStorage.setItem('settings', JSON.stringify({ mode: 'free', interrupt: true }));
+"""
+
+
+def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend):
+    chrome = start(1.0, "today", 25.0, before=RAW_ECHO)
+    chrome.until(f"{TALK}.speaker.isSpeaking && {TALK}.ears.isOpen")
+    chrome.until("echoes >= 2 && orchestratorApp.talk.ears.level > 0.01")
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'")
+    assert len(pretend.received.speech) == 1
+    assert played_twice(pretend)
+
+
+def test_a_touch_interrupts_and_listens(start, pretend):
+    chrome = start(30.0)
+    chrome.tap("#type")
+    chrome.type("What is on today?")
+    chrome.key("Enter")
+    chrome.until(f"{TALK}.speaker.isSpeaking")
+    chrome.down("#globe")
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {TALK}.take?.heard")
+    chrome.move(20, 60)
+    chrome.up()
+    assert pretend.received.typed == ["What is on today?"]
+    assert pretend.received.stopped == []
+
+
+def test_unlocking_needs_a_deliberate_touch(start, pretend):
+    chrome = start(30.0)
+    chrome.run(f"{TALK}.type('Unlock the front door')")
+    chrome.until(f"{LAST}?.confirm")
+    assert chrome.run("(document.getElementById('yes').click(), 1)")  # in the moment in which it appears
+    time.sleep(0.6)
+    assert pretend.received.confirmed == []
+    assert "Unlock the front door?" in chrome.run("document.getElementById('question').innerText")
+    chrome.tap("#yes")
+    chrome.until(f"{LAST}.text.includes('is unlocked')")
+    assert [yes for _, yes in pretend.received.confirmed] == [True]
+
+
+def test_a_result_comes_later_and_is_read_out(start, pretend):
+    chrome = start(30.0)
+    chrome.run(f"{TALK}.touched(); {TALK}.type('Compare heat pumps for a small house')")
+    chrome.until(f"{TALK}.list.all().some((entry) => entry.kind === 'work' && entry.playedAny)", 30)
+    assert "Ground" in chrome.run("document.getElementById('talk').innerText")
+
+
+def test_without_permission_it_says_so_and_typing_works(start, pretend):
+    refuse = "navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('no', 'NotAllowedError'); };"
+    chrome = start(30.0, before=refuse)
+    chrome.tap("#globe")
+    chrome.until("document.getElementById('line').innerText.includes('not allowed')")
+    chrome.run(f"{TALK}.type('Turn off the light in the kitchen')")
+    chrome.until(f"{LAST}.text.includes('light is off')")
+
+
+def test_the_answer_is_lost_on_the_way_and_nothing_is_asked_twice(start, door, pretend):
+    """The connection breaks after the words have arrived: they go out again under the same key and count once."""
+    chrome = start("today", 25.0)
+    door.lose_next_answer = True
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    time.sleep(1.5)
+    chrome.up()
+    chrome.until(f"{LAST}?.heard && {TALK}.speaker.isSpeaking", 30)
+    assert len(pretend.received.speech) == 1
+    assert len(pretend.received.speech[0][1]["key"]) == 32
+
+
+def test_words_survive_a_closed_app_without_a_server(start, door, pretend):
+    chrome = start("today", 25.0)
+    chrome.until("Boolean(navigator.serviceWorker.controller)")
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    time.sleep(1.5)
+    door.shutdown()
+    door.server_close()
+    chrome.up()
+    chrome.until(f"{LAST}?.delivery === 'kept' && !{TALK}.online")
+    assert "Your words are kept" in chrome.run("document.getElementById('line').innerText")
+    chrome.call("Page.reload")
+    chrome.until(
+        "globalThis.orchestratorApp && document.readyState === 'complete'", 30
+    )  # it opens without a server
+    chrome.until(f"{LAST}?.delivery === 'kept'")
+    again = serve(pretend, door.port)
+    chrome.until(f"{LAST}.heard", 30)
+    assert len(pretend.received.speech) == 1
+    assert seconds_of(pretend.received.speech[0][0]) > 1
+    again.shutdown()
+    again.server_close()
+
+
+@pytest.mark.parametrize("delay_seconds", [0.05, 0.15])
+def test_over_a_slow_way_every_sentence_is_heard(start, door, pretend, delay_seconds):
+    chrome = start("today", 25.0)
+    door.delay_seconds = delay_seconds
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    time.sleep(1.5)
+    chrome.up()
+    chrome.until(f"{TALK}.speaker.isSpeaking", 20)
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'", 20)
+    assert played_twice(pretend)
+
+
+def test_room_mode_listens_shows_it_and_can_be_silenced(start):
+    chrome = start(60.0, query="?room", size=(1194, 834))
+    chrome.until(f"{TALK}.ears.isOpen")
+    assert chrome.run("getComputedStyle(document.getElementById('clock')).display") == "block"
+    assert chrome.run("document.getElementById('mic').innerText.trim()") == "Microphone open"
+    chrome.tap("#mic")
+    chrome.until(f"!{TALK}.ears.isOpen")
+    assert "Microphone off" in chrome.run("document.body.innerText")
+    chrome.tap("#leave")
+    chrome.until("!document.body.classList.contains('room')")
+
+
+def test_the_microphone_closes_when_the_app_is_left(start):
+    chrome = start(60.0, query="?mode=free")
+    chrome.until(f"{TALK}.ears.isOpen")
+    chrome.run(
+        "Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))"
+    )
+    assert chrome.run(f"{TALK}.ears.isOpen") is False
+    chrome.run(
+        "Object.defineProperty(document, 'visibilityState', { value: 'visible' }); document.dispatchEvent(new Event('visibilitychange'))"
+    )
+    chrome.until(f"{TALK}.ears.isOpen")
+
+
+CHECK_SCREEN = """(() => {
+  const wrong = [];
+  if (document.documentElement.scrollWidth > innerWidth) wrong.push('wider than the screen');
+  for (const one of document.querySelectorAll('button, input, textarea, a')) {
+    const box = one.getBoundingClientRect();
+    if (!box.width || one.closest('dialog:not([open])')) continue;
+    const name = one.ariaLabel || one.innerText.trim() || one.labels?.[0]?.innerText || '';
+    if (!name) wrong.push(`${one.id} has no name`);
+    if (one.type !== 'checkbox' && (box.width < 44 || box.height < 43.5)) wrong.push(`${one.id || name} is small: ${box.width} x ${box.height}`);
+    if (box.left < 0 || box.right > innerWidth + .5 || box.bottom > innerHeight + .5) if (!one.closest('dialog')) wrong.push(`${one.id || name} is outside`);
+  }
+  return wrong;
+})()"""
+
+
+@pytest.mark.parametrize(
+    "size", [(320, 568), (375, 667), (440, 956), (852, 393), (834, 1194), (1194, 834), (1440, 900)]
+)
+def test_everything_fits_and_can_be_touched(start, size):
+    chrome = start(30.0, size=size)
+    assert chrome.run(CHECK_SCREEN) == []
+    chrome.run(f"{TALK}.type('Unlock the front door')")
+    chrome.until(f"{LAST}?.confirm && !{TALK}.speaker.isSpeaking")
+    time.sleep(0.5)
+    assert chrome.run(CHECK_SCREEN) == []
+    chrome.run("document.getElementById('more').click()")
+    chrome.until("document.querySelectorAll('#agents li').length === 4")
+    assert chrome.run(CHECK_SCREEN) == []
+
+
+def test_with_reduced_motion_the_globe_stands_still(start):
+    chrome = start(30.0)
+    chrome.call(
+        "Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}]
+    )
+    chrome.run(f"{TALK}.settings.voice = false; {TALK}.type('Compare heat pumps')")
+    time.sleep(0.4)
+    turn = chrome.run("orchestratorApp.globe.values.turn + orchestratorApp.globe.values.shear")
+    time.sleep(0.6)
+    assert chrome.run("orchestratorApp.globe.values.turn + orchestratorApp.globe.values.shear") == turn
+
+
+def test_the_demo_needs_no_orchestrator(start, pretend):
+    chrome = start(30.0, query="?demo")
+    chrome.run(f"{TALK}.type('Unlock the front door')")
+    chrome.until(f"{LAST}?.confirm")
+    chrome.run(f"{TALK}.answer({LAST}.key, true)")
+    chrome.until(f"{LAST}.text.includes('is unlocked')")
+    assert pretend.received.typed == []

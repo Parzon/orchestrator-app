@@ -1,0 +1,200 @@
+{
+  "note": "Invented exchanges for ?demo and for the pretend server. Speech takes the next one in turn; typed words take the one with the most words in common.",
+  "agents": [
+    {
+      "id": "briefing",
+      "name": "Briefing",
+      "good_for": "news and the plan of the day",
+      "examples": [
+        "What is on today?",
+        "Read me the news",
+        "What did I miss this week?"
+      ],
+      "slow": false
+    },
+    {
+      "id": "house",
+      "name": "House",
+      "good_for": "lights, doors, heating",
+      "examples": [
+        "Turn off the light in the kitchen",
+        "Unlock the front door",
+        "How warm is it upstairs?"
+      ],
+      "slow": false
+    },
+    {
+      "id": "brain",
+      "name": "Second Brain",
+      "good_for": "your notes and papers",
+      "examples": [
+        "Delete the note about the drill",
+        "When does my passport run out?",
+        "What did I write about the garden?"
+      ],
+      "slow": false
+    },
+    {
+      "id": "research",
+      "name": "Research",
+      "good_for": "questions that need reading",
+      "examples": [
+        "Compare heat pumps for a small house",
+        "Find out how swifts sleep",
+        "Read up on slate roofs"
+      ],
+      "slow": true
+    }
+  ],
+  "turns": [
+    {
+      "heard": "What is on today?",
+      "steps": [
+        {
+          "agent": "briefing",
+          "name": "Briefing",
+          "activity": "Reading your calendar",
+          "ms": 1500
+        }
+      ],
+      "sentences": [
+        "You have two things today.",
+        "The dentist is at eleven, and Mira comes for dinner at seven."
+      ],
+      "show": "| Time | What |\n|---|---|\n| 11:00 | Dentist, Hill Street 4 |\n| 19:00 | Mira, dinner here |"
+    },
+    {
+      "heard": "Unlock the front door",
+      "steps": [
+        {
+          "agent": "house",
+          "name": "House",
+          "activity": "Looking at the front door",
+          "ms": 700
+        }
+      ],
+      "sentences": [
+        "Shall I unlock the front door?"
+      ],
+      "confirm": {
+        "text": "Unlock the front door?",
+        "tap": true
+      },
+      "yes": [
+        "The front door is unlocked."
+      ],
+      "no": [
+        "The door stays locked."
+      ]
+    },
+    {
+      "heard": "Compare heat pumps for a small house",
+      "steps": [
+        {
+          "agent": "research",
+          "name": "Research",
+          "activity": "Reading four test reports",
+          "ms": 9000
+        }
+      ],
+      "sentences": [
+        "I am on it."
+      ],
+      "result": {
+        "sentences": [
+          "The comparison of heat pumps is ready.",
+          "For a small house the air pump is enough, at about half the price."
+        ],
+        "show": "### Heat pumps for a small house\n- **Air:** cheaper, louder, enough here\n- **Ground:** quieter, needs a borehole"
+      }
+    },
+    {
+      "heard": "Delete the note about the drill",
+      "steps": [
+        {
+          "agent": "brain",
+          "name": "Second Brain",
+          "activity": "Looking for the note",
+          "ms": 700
+        }
+      ],
+      "sentences": [
+        "I found one note about the drill, from May. Shall I delete it?"
+      ],
+      "confirm": {
+        "text": "Delete the note about the drill, from May?",
+        "tap": false
+      },
+      "yes": [
+        "It is deleted."
+      ],
+      "no": [
+        "I kept the note."
+      ]
+    },
+    {
+      "heard": "Turn off the light in the kitchen",
+      "steps": [
+        {
+          "agent": "house",
+          "name": "House",
+          "activity": "Switching the kitchen light",
+          "ms": 400
+        }
+      ],
+      "sentences": [
+        "The kitchen light is off."
+      ]
+    }
+  ],
+  "sounds": {
+    "You have two things today.": {
+      "file": "you-have-two-things-today.wav",
+      "seconds": 1.49
+    },
+    "The dentist is at eleven, and Mira comes for dinner at seven.": {
+      "file": "the-dentist-is-at-eleven-and-mira-comes.wav",
+      "seconds": 3.25
+    },
+    "Shall I unlock the front door?": {
+      "file": "shall-i-unlock-the-front-door.wav",
+      "seconds": 1.74
+    },
+    "The front door is unlocked.": {
+      "file": "the-front-door-is-unlocked.wav",
+      "seconds": 1.62
+    },
+    "The door stays locked.": {
+      "file": "the-door-stays-locked.wav",
+      "seconds": 1.42
+    },
+    "I am on it.": {
+      "file": "i-am-on-it.wav",
+      "seconds": 1.13
+    },
+    "The comparison of heat pumps is ready.": {
+      "file": "the-comparison-of-heat-pumps-is-ready.wav",
+      "seconds": 2.1
+    },
+    "For a small house the air pump is enough, at about half the price.": {
+      "file": "for-a-small-house-the-air-pump-is-enough.wav",
+      "seconds": 3.36
+    },
+    "I found one note about the drill, from May. Shall I delete it?": {
+      "file": "i-found-one-note-about-the-drill-from-ma.wav",
+      "seconds": 3.32
+    },
+    "It is deleted.": {
+      "file": "it-is-deleted.wav",
+      "seconds": 1.32
+    },
+    "I kept the note.": {
+      "file": "i-kept-the-note.wav",
+      "seconds": 1.2
+    },
+    "The kitchen light is off.": {
+      "file": "the-kitchen-light-is-off.wav",
+      "seconds": 1.51
+    }
+  }
+}

@@ -1,0 +1,102 @@
+// The orchestrator over HTTP, as in ORCHESTRATOR_CONTRACT.md. Every answer that is not a success becomes an error
+// with one sentence for the owner; no answer at all becomes Unreachable.
+
+const ANSWER_MS = 12_000;
+const WAIT_SECONDS = 20;
+const TURN_WAIT_SECONDS = 8;                                // shorter: a link that died while the phone changed from
+                                                           // Wi-Fi to mobile data is noticed only when time is up
+const SLACK_MS = 4000;
+
+/** `why`: "network" (this device has none), "tailscale" (the way to the server is closed), or "service" (the server
+    is there, the orchestrator is not). */
+export class Unreachable extends Error {
+  constructor(why = "tailscale") { super("The orchestrator cannot be reached."); this.why = why; }
+}
+
+const isHere = () => /^(127\.|localhost$)/.test(globalThis.location?.hostname ?? "");
+const whyLost = () => (globalThis.navigator?.onLine === false ? "network" : isHere() ? "service" : "tailscale");
+
+export class Link {
+  constructor(fetcher = (...given) => fetch(...given)) { this.fetcher = fetcher; this.waits = new Set(); }
+
+  /** The network has changed: what waits on the old one is given up now and asked again. */
+  hurry() { for (const wait of this.waits) wait.abort(); }
+
+  async ask(path, { method = "GET", body, type, within = ANSWER_MS } = {}) {
+    const headers = method === "POST" ? { "X-Orchestrator": "1", "Content-Type": type } : {};
+    const wait = new AbortController();
+    const timer = setTimeout(() => wait.abort(), within);
+    if (method === "GET") this.waits.add(wait);
+    let response;
+    try {
+      response = await this.fetcher(path, { method, headers, body, cache: "no-store", signal: wait.signal });
+    } catch { throw new Unreachable(whyLost()); } finally { clearTimeout(timer); this.waits.delete(wait); }
+    if ([502, 503, 504].includes(response.status) && !(response.headers.get("content-type") ?? "").includes("json")) throw new Unreachable("service");
+    return response;
+  }
+
+  async json(path, options) {
+    const response = await this.ask(path, options);
+    let value;
+    try { value = await response.json(); } catch { throw response.ok ? new Unreachable(whyLost()) : new Error(`The orchestrator answered with ${response.status}.`); }
+    if (!response.ok) throw new Error(value.error ?? `The orchestrator answered with ${response.status}.`);
+    return value;
+  }
+
+  post(path, value) { return this.json(path, { method: "POST", type: "application/json", body: JSON.stringify(value) }); }
+
+  /** `key` is the name of this request, 32 hexadecimal digits. The same one again is the same request: the orchestrator
+      does it once and answers with the turn it has, however often the link breaks. */
+  say(text, { key, session, speak, device }) { return this.post(`/api/say?key=${key}`, { text, session, speak, device }); }
+
+  hear(wav, { key, session, speak, device, startedMsAgo }) {
+    const query = new URLSearchParams({ key, session, speak: speak ? "1" : "0", device, started_ms_ago: String(startedMsAgo) });
+    return this.json(`/api/hear?${query}`, { method: "POST", type: "audio/wav", body: wav, within: 60_000 });
+  }
+
+  /** The turn as soon as it is newer than `version`, or as it is after a while. */
+  turn(id, version) {
+    return this.json(`/api/turns/${id}?after=${version}&wait=${version ? TURN_WAIT_SECONDS : 0}`, { within: TURN_WAIT_SECONDS * 1000 + SLACK_MS });
+  }
+
+  /** One sentence. It may be asked for before it exists: the orchestrator answers as soon as it does. */
+  async sound(id, n) {
+    const response = await this.ask(`/api/turns/${id}/sounds/${n}?wait=${WAIT_SECONDS}`, { within: WAIT_SECONDS * 1000 + SLACK_MS });
+    if (!response.ok) throw new Error("This sentence could not be spoken.");
+    try { return await response.arrayBuffer(); } catch { throw new Unreachable(whyLost()); }
+  }
+
+  confirm(id, question, yes) { return this.post(`/api/turns/${id}/confirm`, { id: question, yes }); }
+
+  stop(id) { return this.post(`/api/turns/${id}/stop`, {}); }
+
+  stopJob(id) { return this.post(`/api/jobs/${id}/stop`, {}); }
+
+  played(entry, n, event, device) {
+    const path = entry.news === null ? `/api/turns/${entry.id}/played` : `/api/news/${entry.news}/played`;
+    return this.post(path, { n, event, device });
+  }
+
+  /** True when this device is the one that reads the result out. */
+  async claim(news, device) {
+    const response = await this.ask(`/api/news/${news}/claim`, { method: "POST", type: "application/json", body: JSON.stringify({ device }) });
+    return response.ok || response.status === 404;
+  }
+
+  async news(after) {
+    const { items = [], last = after } = await this.json(`/api/news?after=${after}&wait=${WAIT_SECONDS}`, { within: WAIT_SECONDS * 1000 + SLACK_MS });
+    return { items, last };
+  }
+
+  async agents() { return (await this.json("/api/agents")).agents ?? []; }
+
+  /** `wrong` is null when the orchestrator answers, otherwise why not. Only one that remembers keys may be sent the same
+      request twice. */
+  async health() {
+    try {
+      const response = await this.ask("/health", { within: 4000 });
+      const { remembers_keys: remembers = false } = await response.json().catch(() => ({}));
+      return { wrong: response.ok ? null : "service", remembers };
+    } catch (error) { return { wrong: error.why, remembers: false }; }
+  }
+}

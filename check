@@ -15,6 +15,7 @@ lint() {
   # the architecture page must name every module, so it cannot drift from the code
   missing=$(find src -name '*.py' ! -name '__init__.py' | while read -r f; do
     m=$(basename "$f" .py); grep -q "\`$m\`" docs/architecture.md || echo "$m"; done)
+  missing="$missing$(find web -name '*.js' | while read -r f; do grep -q "\`${f#web/}\`" docs/architecture.md || echo " $f"; done)"
   [ -z "$missing" ] || { echo "docs/architecture.md, Level 3, does not list: $missing"; return 1; }
   # secrets and personal addresses; the pattern list is short on purpose, to be read by a person
   if grep -rInE --exclude-dir=.git --exclude-dir=.venv --exclude=check \
@@ -23,10 +24,16 @@ lint() {
   fi
 }
 
+web() {                                                # the app itself: node for its logic, Chrome (in pytest) for all of it
+  if command -v node >/dev/null 2>&1; then node --test tests/web > /dev/null || { node --test tests/web | grep -A 12 '^not ok'; return 1; }
+  elif [ -n "${GITHUB_ACTIONS:-}" ]; then echo "node is missing"; return 1
+  else echo "NOTE: node is not here, so the tests of web/ did NOT run"; fi
+}
+
 case "${1:-all}" in
   lint) lint ;;
-  test) run pytest -q ;;
+  test) web; run pytest -q -rs ;;
   fix)  run ruff check --fix --quiet . || true; run ruff format --quiet . ;;
-  all)  lint; run pytest -q ;;
+  all)  lint; web; run pytest -q -rs ;;
   *)    sed -n '2,6p' "$0"; exit 2 ;;
 esac

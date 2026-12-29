@@ -114,7 +114,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/news":
             self._json(pretend.news(after, wait))
         elif url.path == "/api/agents":
-            self._json({"agents": pretend.agents})
+            self._json(pretend.crew(after, wait if "after" in query else 0))
         elif url.path == "/health":
             self._json({"ok": True, "remembers_keys": pretend.remembers_keys})
         else:
@@ -139,7 +139,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         given = json.loads(body)
         if url.path == "/api/say":
-            self._json(pretend.say(given["text"], dict(parse_qsl(url.query)).get("key", "")), 201)
+            query = dict(parse_qsl(url.query))
+            self._json(pretend.say(given["text"], query.get("key", ""), query.get("agent", "")), 201)
             return
         found = _TURN.fullmatch(url.path)
         if not found or not found[3]:

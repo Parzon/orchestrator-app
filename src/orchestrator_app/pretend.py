@@ -10,8 +10,13 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+
+def _iso(moment: datetime) -> str:
+    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 class UnknownError(Exception):
@@ -24,6 +29,8 @@ class Received:
 
     speech: list[tuple[bytes, dict[str, str]]] = field(default_factory=list)
     typed: list[str] = field(default_factory=list)
+    addressed: list[str] = field(default_factory=list)
+    """The agents that words were sent to directly."""
     played: list[tuple[str, int, str]] = field(default_factory=list)
     confirmed: list[tuple[str, bool]] = field(default_factory=list)
     stopped: list[str] = field(default_factory=list)
@@ -41,16 +48,44 @@ class Pretend:
         self._results: list[dict[str, Any]] = []
         self._claims: dict[int, str] = {}
         self._keys: dict[str, str] = {}
+        self._version = 1
         self.remembers_keys = True
         self._changed = threading.Condition(threading.RLock())
         self.received = Received()
         self.next_heard: list[str] = []
         """What the next recordings are understood as; "" stands for a recording without words."""
 
-    @property
-    def agents(self) -> list[dict[str, Any]]:
-        """The agents as /api/agents gives them."""
-        return list(self._script["agents"])
+    def crew(self, after: int = 0, wait: float = 0.0) -> dict[str, Any]:
+        """The page of agents as /api/agents gives it: the invented state of the script, and what runs here now."""
+        with self._changed:
+            self._changed.wait_for(lambda: self._version > after, timeout=wait)
+            now = datetime.now(UTC)
+            busy = {
+                step["agent"]: step["activity"]
+                for turn in self._turns.values()
+                if turn["state"] == "working"
+                for step in turn["steps"]
+                if step["state"] == "working"
+            }
+            agents, doing = [], []
+            for given in self._script["agents"]:
+                agent = {key: value for key, value in given.items() if key not in ("doing", "minutes", "minutes_ago", "result")}
+                if "result" in given:
+                    at = _iso(now - timedelta(minutes=given["minutes_ago"]))
+                    agent |= {"last_at": at, "results": [{"turn": "20261229-090000-0000000a", "at": at, **given["result"]}]}
+                if agent["id"] in busy:
+                    doing.append({"agent": agent["id"], "text": busy[agent["id"]], "since": _iso(now)})
+                elif "doing" in given:
+                    since = _iso(now - timedelta(minutes=given["minutes"]))
+                    doing.append({"agent": agent["id"], "text": given["doing"], "since": since})
+                agents.append(agent)
+            return {
+                "agents": agents,
+                "now": doing,
+                "version": self._version,
+                "captain": self._script["captain"],
+                "overall": self._script["overall"],
+            }
 
     def hear(self, sound: bytes, query: Mapping[str, str]) -> dict[str, Any]:
         """Speech has arrived. The words come a little later, as with the real one."""
@@ -61,18 +96,20 @@ class Pretend:
             parts = self._script["turns"]
             part = parts[len(self.received.speech) % len(parts)] if heard is None else self._best(heard)
             self.received.speech.append((sound, dict(query)))
+            self.received.addressed.extend([query["agent"]] if query.get("agent") else [])
             turn = self._begin(state="hearing")
             self._keys[query.get("key", "")] = turn["id"]
         words = part["heard"] if heard is None else heard
         self._in_background(lambda: self._understand(turn, words, part))
         return self.view(turn["id"])
 
-    def say(self, text: str, key: str = "") -> dict[str, Any]:
+    def say(self, text: str, key: str = "", agent: str = "") -> dict[str, Any]:
         """Typed words have arrived."""
         with self._changed:
             if (known := self._known(key)) is not None:
                 return known
             self.received.typed.append(text)
+            self.received.addressed.extend([agent] if agent else [])
             turn = self._begin(heard=text)
             self._keys[key] = turn["id"]
         self._in_background(lambda: self._play(turn, self._best(text)))
@@ -178,6 +215,7 @@ class Pretend:
             if turn["state"] == "stopped":
                 return False
             turn.update(values, version=turn["version"] + 1)
+            self._version += 1
             self._changed.notify_all()
             return True
 

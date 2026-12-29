@@ -1,6 +1,7 @@
 // Puts the parts together and connects them to touches and keys. The parts do not know each other; this file does.
 
 import { Ears } from "./ear/ears.js";
+import { OWN_SOUND } from "./ear/listener.js";
 import { toWav } from "./ear/wav.js";
 import { Captain } from "./captain.js";
 import { Card } from "./home/card.js";
@@ -31,7 +32,6 @@ const link = options.has("demo") ? new (await import("./demo.js")).DemoLink() : 
 const outbox = options.has("demo") ? new Outbox(null) : await Outbox.open();
 const mouth = new Mouth(document.getElementById("player"), { silence: toWav(new Float32Array(1600)) });
 
-const CUE_LEVEL = 0.1;                                              // of our short sounds, as the microphone may hear them
 let home = null;
 let due = false;
 const changed = () => {                                             // many changes, one drawing
@@ -41,7 +41,7 @@ const changed = () => {                                             // many chan
 };
 
 const ears = new Ears({
-  playing: () => (talk.settings.interrupt ? mouth.level : null) ?? (cues.isSounding ? CUE_LEVEL : null),
+  playing: (at) => (cues.isSounding ? OWN_SOUND : talk.settings.interrupt ? mouth.levelAt(at) : null),
   on: { heard: (frame) => { ears.level = frame.level; talk.heard(frame); }, lost: (samples) => talk.earsLost(samples) },
 });
 const cues = new Cues({ clock, isWanted: () => talk.settings.sounds });

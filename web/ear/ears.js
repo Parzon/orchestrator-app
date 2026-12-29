@@ -29,7 +29,8 @@ class LateNet {
 
 export class Ears {
   /** `on.heard({level, probability, event, samples})` for each frame; `on.lost(samples)` when the microphone was taken away, with what was being said.
-      `playing()` is the level of the answer now, or null. */
+      `playing(at)` is how loud an echo of our own sounds may have been at that moment (ms of performance.now()), or
+      null when there was none. A busy phone hands sounds over late: what is played NOW says nothing about them. */
   constructor({ on, playing }) {
     this.on = on;
     this.playing = playing;
@@ -83,9 +84,13 @@ export class Ears {
     context.createMediaStreamSource(stream).connect(tap);
     const resampler = new Resampler(context.sampleRate);
     let rest = new Float32Array(0);
-    tap.port.onmessage = ({ data }) => {
+    let between = Infinity;                                   // ms from the clock of the sound to the clock of the page:
+                                                              // the quickest message had the least delay
+    tap.port.onmessage = ({ data: { samples, at: heardAt } }) => {
       if (this.stream !== stream) return;
-      const more = resampler.next(data);
+      between = Math.min(between, performance.now() - heardAt * 1000);
+      this.heardAt = heardAt * 1000 + between;
+      const more = resampler.next(samples);
       const sound = new Float32Array(rest.length + more.length);
       sound.set(rest);
       sound.set(more, rest.length);
@@ -114,7 +119,7 @@ export class Ears {
 
   frame(samples) {
     this.bands = bandsOf(samples, RATE);
-    this.on.heard(this.listener.hear(samples, this.playing()));
+    this.on.heard(this.listener.hear(samples, this.playing(this.heardAt)));
   }
 
   /** Let go of the microphone; the sign on the phone goes out. */

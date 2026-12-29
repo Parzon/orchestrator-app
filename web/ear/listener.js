@@ -13,6 +13,8 @@ const LONGEST = Math.ceil(120_000 / FRAME_MS);
 
 const SHORTEST_MS = 500;                                // no word is shorter, with the moment before and after it
 
+export const OWN_SOUND = Infinity;
+
 export const levelOf = (samples) => {
   let sum = 0;
   for (const sample of samples) sum += sample * sample;
@@ -53,7 +55,8 @@ export class Listener {
   get pausePassed() { return this.mode === "watch" ? this.endpoint.pausePassed : 0; }
 
   /**
-   * One frame of FRAME samples. `playing` is the level of the answer that is being played, or null.
+   * One frame of FRAME samples. `playing` is how loud an echo of the answer may be in it, null when there is none, and
+   * OWN_SOUND when one of our short sounds is in the air: then nobody can say who that was.
    * Returns { level, probability, event: null | "begin" | "nothing" | "end" | "full", samples }.
    */
   hear(frame, playing = null) {
@@ -75,6 +78,7 @@ export class Listener {
   watchFrame(frame, probability, level, playing) {
     if (this.take) return this.follow(frame, probability, level);
     this.sinceAnswer = playing === null ? this.sinceAnswer + 1 : 0;
+    if (playing === OWN_SOUND) return { event: null };
     if (playing !== null) return this.overAnswer(probability, level, playing);
     if (this.endpoint.next(probability, level)?.event !== "begin") return { event: null };
     this.take = this.before.slice(this.sinceAnswer < BEFORE ? -BEFORE_OVER_ANSWER : -BEFORE);

@@ -173,6 +173,17 @@ test("the guard learns again after it was fooled", () => {
   assert.equal(guard.share, null);
 });
 
+test("an echo too faint to be taken for speech does not teach that there is none", () => {
+  const guard = new EchoGuard();
+  for (let i = 0; i < 120; i += 1) guard.next({ probability: 0.9, heard: 0.01, playing: 0.1 });
+  const { share } = guard;
+  for (let i = 0; i < 200; i += 1) guard.next({ probability: 0.1, heard: 0.002, playing: 0.1 });
+  assert.equal(guard.share, share);
+  let interrupts = false;
+  for (let i = 0; i < 30; i += 1) interrupts ||= guard.next({ probability: 0.99, heard: 0.011, playing: 0.1 });
+  assert.equal(interrupts, false);
+});
+
 test("a hold keeps everything, a touch keeps nothing", () => {
   const listener = new Listener(net());
   listener.record();

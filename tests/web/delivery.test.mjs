@@ -4,7 +4,7 @@ import { faceOf } from "../../web/talk/face.js";
 import { Link, Unreachable } from "../../web/link.js";
 import { answer, settle, world } from "./world.mjs";
 
-const gone = async ({ link }) => { link.there = false; link.wake(); await settle(); };
+const gone = async ({ link }) => { link.there = false; link.release(); await settle(); };
 const back = async ({ link, clock }) => { link.there = true; await clock.pass(5000); };
 
 test("words said without a connection are kept and go out by themselves when it returns", async () => {
@@ -156,6 +156,18 @@ test("the link: errors in words, a proxy without its service is no connection", 
   assert.equal(await answering(409, "{}").claim(1, "x"), false);
   assert.deepEqual(await answering(503, '{"error":"no"}').health(), { wrong: "service", remembers: false });
   assert.deepEqual(await answering(200, '{"remembers_keys":true}').health(), { wrong: null, remembers: true });
+});
+
+test("the orchestrator is woken when words are coming, not oftener than every ten seconds, and never needed", async () => {
+  const made = await world();
+  assert.equal(made.link.named("wake").length, 1, "the app has come to the front");
+  await made.hold();
+  assert.equal(made.link.named("wake").length, 1);
+  await made.clock.pass(11_000);
+  await made.talk.press();
+  assert.equal(made.link.named("wake").length, 2);
+  await answering(404, "{}").wake();
+  await new Link(async () => { throw new TypeError("Load failed"); }).wake();
 });
 
 test("a door that wants a login: words and turns are kept, and nobody keeps knocking", async () => {

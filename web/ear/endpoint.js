@@ -10,6 +10,8 @@ export const LIMITS = {
   beginsMs: 96,                // ... for this long: a click is shorter
   ends: 0.35,                  // lower than `begins`, so that a soft syllable does not end the sentence
   pauseMs: 1000,               // silence that means "I am finished"; the lead's decision 12, people pause to think
+  shortWordMs: 900,            // over an answer: no more speech than this is perhaps only a "mhm" or a "stop" ...
+  shortPauseMs: 480,           // ... and is asked about sooner, because the voice is silent meanwhile
   shortestMs: 190,             // less speech than this in total is a cough or a door; "yes" has about 250
   longestMs: 60_000,
 };
@@ -35,10 +37,14 @@ export class Endpoint {
     this.levels = [];
     this.speaker = 0;                                      // how loud the one who speaks is
     this.background = 0;                                   // how loud other voices are, if there are any
+    this.isOver = false;                                   // somebody speaks over an answer
   }
 
+  /** The silence that ends this sentence. */
+  get pauseMs() { return this.isOver && this.spokenMs < this.limits.shortWordMs ? this.limits.shortPauseMs : this.limits.pauseMs; }
+
   /** How much of the pause that ends a sentence has passed, 0 to 1; 0 when nobody has spoken. */
-  get pausePassed() { return this.speaking ? Math.min(1, this.silenceMs / this.limits.pauseMs) : 0; }
+  get pausePassed() { return this.speaking ? Math.min(1, this.silenceMs / this.pauseMs) : 0; }
 
   /** Softer than this is not the one who speaks to us. */
   get softest() {
@@ -74,9 +80,10 @@ export class Endpoint {
     if (isSpeaker) this.speaker = Math.max(level, this.speaker * FADE);
     if (isSpeaker && probability >= this.limits.begins) this.spokenMs += FRAME_MS;
     this.silenceMs = isSpeaker && probability >= this.limits.ends ? 0 : this.silenceMs + FRAME_MS;
-    if (this.silenceMs < this.limits.pauseMs && this.lengthMs < this.limits.longestMs) return null;
+    if (this.silenceMs < this.pauseMs && this.lengthMs < this.limits.longestMs) return null;
     const event = this.spokenMs >= this.limits.shortestMs ? "end" : "nothing";
+    const { silenceMs } = this;
     this.reset();
-    return { event };
+    return { event, silenceMs };
   }
 }

@@ -124,6 +124,7 @@ export class DemoLink {
   async claim() { return true; }
   async health() { return { wrong: null, remembers: true }; }
   hurry() {}
+  async wake() {}
   /** The invented state of the script, with what runs in the demo. */
   async crew(version) {
     const { agents, overall, captain } = await this.script;

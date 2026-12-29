@@ -2,6 +2,14 @@
 
 What changed for someone using this. Newest first.
 
+## 0.4.0
+- The first page: the Captain and his agents round him, what is going on, who needs you.
+- Speak over an answer and it stops; it knows how far you heard it. A "mhm" lets it go on.
+- Hands-free is the default, and lasts until you end it or say nothing for two minutes.
+- Natural pauses between sentences.
+- Talk to one agent alone.
+- The orchestrator is woken while you still speak: the first answer comes sooner.
+
 ## 0.3.1
 - Works behind a login (front-door): when it has expired, no words are lost, and the app goes to the login and back.
 - Says "Turn on Tailscale" only on a Tailscale address.

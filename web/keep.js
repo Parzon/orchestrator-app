@@ -3,7 +3,8 @@
 
 const SESSION_ENDS_MS = 30 * 60_000;                        // after half an hour a new talk begins
 const MOST_TURNS = 20;
-const DEFAULTS = { voice: true, sounds: true, free: false, interrupt: false };
+const DEFAULTS = { voice: true, sounds: true, free: true, interrupt: true };
+const VERSION = 2;                                          // since then hands-free is a real talk, and the default
 
 export class Keep {
   constructor(storage, now, newKey) {
@@ -17,11 +18,12 @@ export class Keep {
   write(name, value) { try { this.storage.setItem(name, JSON.stringify(value)); } catch { /* private window: nothing is remembered */ } }
 
   settings() {
-    const saved = this.read("settings", {});
+    const { version, ...saved } = this.read("settings", {});
+    if (version !== VERSION) { delete saved.free; delete saved.interrupt; }
     return Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, saved[name] ?? value]));
   }
 
-  saveSettings(settings) { this.write("settings", settings); }
+  saveSettings(settings) { this.write("settings", { ...settings, version: VERSION }); }
 
   /** The name of this talk. It changes after a long silence, so that old subjects do not come up again. */
   session() {

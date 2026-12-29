@@ -55,12 +55,11 @@ Known trouble: started by the Action Button, Dictate Text was reported to show a
 - **Going on speaking after you lock the phone.** Do not count on it.
 - **News on a locked phone.** The app looks for results only while it is on the screen. Push messages are possible for an icon on the Home Screen, after a tap that allows them ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)), but the orchestrator would have to send them through Apple's servers. Not built.
 - **Choosing the loudspeaker or the headphones.** iOS decides. While the microphone is open, sound through AirPods and the phone is reported as dull and mono for the rest of the session ([WebKit 311451](https://bugs.webkit.org/show_bug.cgi?id=311451), open).
-- **Talking over the answer on the phone.** Tap the globe instead; the next section says why.
 
 ## Faults in iOS that this app goes round
 | Fault | What you would have noticed | What the app does |
 |---|---|---|
-| Sound crackles while the microphone is open with echo cancelling: iOS 27.0 and 27.0.1; one tester says 27.2 repaired it ([326286](https://bugs.webkit.org/show_bug.cgi?id=326286), open) | A scratchy voice; without echo cancelling a whisper from the earpiece | The microphone is off while the answer plays. **Interrupt by speaking** in the settings changes that: try it on 27.2 or later, and leave it off if you hear crackling |
+| Sound crackles while the microphone is open with echo cancelling: iOS 27.0 and 27.0.1; one tester says 27.2 repaired it ([326286](https://bugs.webkit.org/show_bug.cgi?id=326286), open) | A scratchy voice; without echo cancelling a whisper from the earpiece | If you hear it: switch **Interrupt by speaking** off in the settings. Then the microphone is closed while the answer plays, and a tap interrupts. Better: update to 27.2 or later |
 | Sound of an app that was in the background stays silent ([291892](https://bugs.webkit.org/show_bug.cgi?id=291892), [295518](https://bugs.webkit.org/show_bug.cgi?id=295518), open; one tester says 26.2 repaired the first) | The answer appears, but you hear nothing | One `<audio>` element whose source is set anew for each sentence, no Web Audio for the voice. If it is silent all the same: close the app in the App Switcher and open it again |
 | The built-in speech recognition of the browser goes deaf after a sound was played ([321436](https://bugs.webkit.org/show_bug.cgi?id=321436), open) | It would stop understanding after the first answer | Not used. The recording goes to the server |
 | The microphone stays unavailable after the system's sound service was reset (repaired in [Safari 27.2](https://developer.apple.com/documentation/safari-release-notes/safari-27_2-release-notes)) | "The microphone is not allowed", although it is | Update to 27.2. Before that: restart Safari |
@@ -77,7 +76,8 @@ Known trouble: started by the Action Button, Dictate Text was reported to show a
 ## Not tried: please test on your iPhone, in this order
 1. Hold the globe and speak. Is the first word there? Does the red point go out when you let go?
 2. The answer: loud enough, from the loudspeaker? With the switch on silent? With AirPods?
-3. Go to another app during an answer and come back. Is the next answer heard?
-4. Turn Tailscale off, speak, turn it on. "Turn on Tailscale. Your words are kept", and then the answer?
-5. Leave the Wi-Fi during a long answer.
-6. The Action Button with `?listen`.
+3. **Speak over an answer.** Does it stop at once? Does it ever stop by itself? Does a "mhm" let it go on? Try it with the phone on the table, at the ear, and with AirPods. This was measured only with computed echoes.
+4. Go to another app during an answer and come back. Is the next answer heard?
+5. Turn Tailscale off, speak, turn it on. "Turn on Tailscale. Your words are kept", and then the answer?
+6. Leave the Wi-Fi during a long answer.
+7. Back Tap with `?listen`.

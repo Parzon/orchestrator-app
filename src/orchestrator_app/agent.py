@@ -43,9 +43,8 @@ HELPS = (
     ),
     _help(
         "hands free continuously conversation silence",
-        "Switch on Hands-free in the settings. Then a tap on the globe begins a conversation, and it ends after "
-        "thirty seconds of silence.",
-        "The settings are behind the button with the two sliders. A tap while I listen ends it at once.",
+        "One tap on the globe begins a conversation. It ends with another tap, or after two minutes of silence.",
+        "You can switch it off in the settings, behind the button with the two sliders. Then hold the globe to talk.",
     ),
     _help(
         "microphone allow permission mute hear listening listen",
@@ -55,7 +54,7 @@ HELPS = (
     ),
     _help(
         "interrupt stop quiet talking speaking",
-        "Tap the globe while I speak. I stop at once and listen.",
+        "Just speak, or tap the globe. I stop at once and listen.",
         "On a Mac: hold the space bar to talk, Escape to stop.",
     ),
     _help(

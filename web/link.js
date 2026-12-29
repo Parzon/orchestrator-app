@@ -59,8 +59,10 @@ export class Link {
     return this.post(`/api/say?${new URLSearchParams({ key, ...(agent ? { agent } : {}) })}`, { text, session, speak, device });
   }
 
-  hear(wav, { key, session, speak, device, startedMsAgo, agent }) {
-    const query = new URLSearchParams({ key, session, speak: speak ? "1" : "0", device, started_ms_ago: String(startedMsAgo), ...(agent ? { agent } : {}) });
+  /** `over`: the owner spoke over this turn { id, n, atMs }, which was held at that place. The orchestrator decides whether
+      that was meant for it. */
+  hear(wav, { key, session, speak, device, startedMsAgo, agent, over }) {
+    const query = new URLSearchParams({ key, session, speak: speak ? "1" : "0", device, started_ms_ago: String(startedMsAgo), ...(agent ? { agent } : {}), ...(over?.id ? { over: over.id, over_n: String(over.n), over_ms: String(over.atMs) } : {}) });
     return this.json(`/api/hear?${query}`, { method: "POST", type: "audio/wav", body: wav, within: 60_000 });
   }
 
@@ -82,9 +84,10 @@ export class Link {
 
   stopJob(id) { return this.post(`/api/jobs/${id}/stop`, {}); }
 
-  played(entry, n, event, device) {
+  /** `atMs` with "interrupted": how far into this sound the owner heard it. */
+  played(entry, n, event, device, atMs) {
     const path = entry.news === null ? `/api/turns/${entry.id}/played` : `/api/news/${entry.news}/played`;
-    return this.post(path, { n, event, device });
+    return this.post(path, { n, event, device, ...(atMs === undefined ? {} : { at_ms: atMs }) });
   }
 
   /** True when this device is the one that reads the result out. */
@@ -93,8 +96,12 @@ export class Link {
     return response.ok || response.status === 404;
   }
 
-  async news(after) {
-    const { items = [], last = after } = await this.json(`/api/news?after=${after}&wait=${WAIT_SECONDS}`, { within: WAIT_SECONDS * 1000 + SLACK_MS });
+  /** The owner is about to speak: the model may read its instructions meanwhile. It saves seconds, and nothing depends
+      on it. */
+  async wake() { try { await this.post("/api/wake", {}); } catch { /* an older orchestrator, or no connection */ } }
+
+  async news(after, session) {
+    const { items = [], last = after } = await this.json(`/api/news?after=${after}${session ? `&session=${session}` : ""}&wait=${WAIT_SECONDS}`, { within: WAIT_SECONDS * 1000 + SLACK_MS });
     return { items, last };
   }
 

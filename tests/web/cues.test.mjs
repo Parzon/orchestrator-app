@@ -185,14 +185,14 @@ test("hands-free: the microphone closes under the working sound, listens again w
   await made.mouth.end();
   await made.clock.pass(10);
   assert.equal(made.ears.isOpen, true);
-  await made.frames({}, 960);
+  await made.frames({}, 3800);
   assert.deepEqual(made.cues.played, ["listening", "sent", "working", "again", "closed"]);
 });
 
 test("a result has its sound before the voice; a failure has two low notes, once", async () => {
   const made = await world();
   made.link.items = [made.link.begin({ kind: "work", news: 1, ...answer("Ready.", "Done.") })];
-  made.link.wake();
+  made.link.release();
   await settle();
   await made.mouth.end();
   assert.deepEqual(made.cues.played, ["news"]);

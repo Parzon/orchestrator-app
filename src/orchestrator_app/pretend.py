@@ -69,10 +69,17 @@ class Pretend:
             }
             agents, doing = [], []
             for given in self._script["agents"]:
-                agent = {key: value for key, value in given.items() if key not in ("doing", "minutes", "minutes_ago", "result")}
+                agent = {
+                    key: value
+                    for key, value in given.items()
+                    if key not in ("doing", "minutes", "minutes_ago", "result")
+                }
                 if "result" in given:
                     at = _iso(now - timedelta(minutes=given["minutes_ago"]))
-                    agent |= {"last_at": at, "results": [{"turn": "20261229-090000-0000000a", "at": at, **given["result"]}]}
+                    agent |= {
+                        "last_at": at,
+                        "results": [{"turn": "20261229-090000-0000000a", "at": at, **given["result"]}],
+                    }
                 if agent["id"] in busy:
                     doing.append({"agent": agent["id"], "text": busy[agent["id"]], "since": _iso(now)})
                 elif "doing" in given:

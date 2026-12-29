@@ -9,8 +9,8 @@ import { nearest, placesOf } from "./ring.js";
 
 const $ = (id) => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
-const NARROW = { ring: 1.32, spread: 94, mostRow: 46 };          // the ring in radii of the globe; the rest in points
-const WIDE = { ring: 1.26, spread: 252, mostRow: 66 };
+const NARROW = { ring: 1.32, spread: 88, mostRow: 46 };          // the ring in radii of the globe; the rest in points
+const WIDE = { ring: 1.26, spread: 226, mostRow: 66 };
 const TRAVEL_MS = 520;
 
 function draw(name, values) {

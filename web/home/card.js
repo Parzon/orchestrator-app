@@ -7,6 +7,7 @@ import { WORDS, howLong } from "./crew.js";
 
 const $ = (id) => document.getElementById(id);
 const QUESTIONS = 3;
+const OPENING_MS = 500;
 
 export class Card {
   /** `ask({id, name}, text)` asks at once; `address({id, name})` lets the next words go to this agent. */
@@ -14,7 +15,8 @@ export class Card {
     Object.assign(this, { ask, address, clock, member: null });
     const card = $("card");
     $("card-close").addEventListener("click", () => card.close());
-    card.addEventListener("click", ({ target }) => { if (target === card) card.close(); });
+    // the click that follows the touch which opened it falls on what is beside it
+    card.addEventListener("click", ({ target }) => { if (target === card && clock.now() - this.openedAt > OPENING_MS) card.close(); });
     card.addEventListener("close", () => { this.member = null; });
   }
 
@@ -23,6 +25,7 @@ export class Card {
     this.member = member.name;
     this.fill(member);
     if (card.open) return;
+    this.openedAt = this.clock.now();
     if (innerWidth >= 900) card.show(); else card.showModal();
   }
 

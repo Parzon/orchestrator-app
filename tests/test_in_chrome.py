@@ -63,6 +63,7 @@ def start(door: Door, tmp_path: Path) -> Iterator:
         before: str = "",
         allow: bool = True,
         size=(393, 852),
+        home: bool = False,
     ) -> Chrome:
         microphone = recording(tmp_path / "microphone.wav", *(parts or (30.0,)), noise_db=noise_db)
         chrome = Chrome(PROGRAM or "google-chrome", microphone, allow)
@@ -73,6 +74,8 @@ def start(door: Door, tmp_path: Path) -> Iterator:
         if before:
             chrome.call("Page.addScriptToEvaluateOnNewDocument", source=before)
         chrome.open(f"http://127.0.0.1:{door.port}/{query}")
+        if not home:
+            chrome.run("orchestratorApp.page.talk()")
         return chrome
 
     yield begin
@@ -415,6 +418,128 @@ def test_the_newest_words_stay_in_sight(start):
     assert chrome.run("document.querySelector('.show').open") is True
 
 
+HOME = "orchestratorApp.home"
+
+
+def test_the_first_page_shows_the_agents_and_what_is_going_on(start):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    text = chrome.run("document.getElementById('home').innerText")
+    for words in (
+        "16 agents, 2 at work",
+        "1 agent needs you. The server is well.",
+        "Task 3 of 9, 12 min",
+        "broken: One of 41 tests fails.",
+    ):
+        assert words in text
+    assert (
+        chrome.run("document.getElementById('middle').innerText.replace(/\\s+/g, ' ')")
+        == "Talk to the Captain"
+    )
+    assert chrome.run(f"{TALK}.ears.isOpen") is False
+
+
+def test_one_tap_on_the_globe_and_he_can_talk_and_the_way_back(start, pretend):
+    chrome = start("today", 30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    chrome.tap("#globe")
+    chrome.until(
+        f"{TALK}.take?.heard && !orchestratorApp.page.isHome && orchestratorApp.globe.at.radius > 120"
+    )
+    time.sleep(1.4)
+    chrome.tap("#globe")
+    chrome.until(f"{TALK}.speaker.isSpeaking", 20)
+    chrome.run("history.back()")  # the back gesture of the phone
+    chrome.until("orchestratorApp.page.isHome")
+    assert chrome.run(f"{TALK}.speaker.isSpeaking") is True, "the talk goes on"
+    assert chrome.run("document.getElementById('middle').innerText") == "Speaking"
+    chrome.until(f"!{TALK}.speaker.isSpeaking", 20)
+    chrome.tap("#globe")
+    chrome.until("!orchestratorApp.page.isHome")
+    chrome.tap("#to-home")
+    chrome.until("orchestratorApp.page.isHome")
+
+
+def test_a_finger_on_the_ring_shows_the_name_and_opens_the_agent(start, pretend):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    places = chrome.run(f"{HOME}.places.map((place) => [place.one.name, place.side, place.x, place.y])")
+    box = chrome.run(
+        "(() => { const b = document.getElementById('ring').getBoundingClientRect(); return [b.left, b.top]; })()"
+    )
+    [(_, side, x, y)] = [place for place in places if place[0] == "Publisher"]
+    at = {"x": box[0] + x + (40 if side == "right" else -40), "y": box[1] + y + 14}
+    chrome.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[at])
+    chrome.until("document.getElementById('middle').innerText === 'Publisher'")
+    chrome.up()
+    chrome.until("document.getElementById('card').open")
+    text = chrome.run("document.getElementById('card').innerText")
+    assert "needs you: A film is ready to go out." in text
+    assert "What is ready to go out?" in text
+    chrome.run("document.querySelector('#card-ask button').click()")
+    chrome.until(f"{LAST}?.id")
+    assert pretend.received.addressed == ["publisher"]
+    assert chrome.run("orchestratorApp.page.isHome") is False
+
+
+def test_talk_to_one_agent_until_told_otherwise(start, pretend):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    chrome.run(f"{HOME}.open({HOME}.crew.find((one) => one.name === 'Your day'))")
+    chrome.until("document.getElementById('card').open")
+    assert "Table, 2 rows" in chrome.run("document.getElementById('card').innerText")
+    time.sleep(0.6)  # the sheet has risen
+    chrome.tap("#card-talk")
+    chrome.until("document.getElementById('to').innerText.includes('Your words go to Your day')")
+    for words in ("hello", "and tomorrow?"):
+        chrome.run(f"{TALK}.type('{words}')")
+    chrome.tap("#to-nobody")
+    chrome.run(f"{TALK}.type('thank you')")
+    chrome.until(f"{TALK}.list.all().every((entry) => entry.id)")
+    assert pretend.received.addressed == ["day", "day"]
+    assert pretend.received.typed == ["hello", "and tomorrow?", "thank you"]
+
+
+def test_work_that_is_handed_over_is_seen(start):
+    chrome = start(30.0, home=True)
+    chrome.until("document.querySelectorAll('.name').length === 16")
+    chrome.run(
+        f"globalThis.sent = []; const send = {HOME}.send.bind({HOME}); {HOME}.send = (id, back) => {{ sent.push(`${{id}} ${{back ? 'back' : 'out'}}`); send(id, back); }}; {TALK}.type('What is on today?'), 1"
+    )
+    chrome.until("sent.length === 2", 20)
+    assert chrome.run("sent") == ["briefing out", "briefing back"]
+
+
+def test_the_globe_rests_when_nothing_happens(start):
+    """Light on the battery: not a single picture is drawn."""
+    chrome = start(30.0)
+    chrome.run(
+        "orchestratorApp.globe.stirred = -1e9; orchestratorApp.watch.answer = { agents: [] }; orchestratorApp.watch.look(false); orchestratorApp.globe.setBusy(0); globalThis.drawn = 0; const { globe } = orchestratorApp; const draw = globe.draw.bind(globe); globe.draw = () => { drawn += 1; draw(); }, 1"
+    )
+    chrome.until("!orchestratorApp.globe.moves", 20)
+    before = chrome.run("drawn")
+    time.sleep(1.5)
+    assert chrome.run("drawn") == before
+    chrome.run("orchestratorApp.globe.stir()")
+    chrome.until(f"drawn > {before}")
+
+
+CHECK_HOME = """(() => {
+  const wrong = [];
+  const boxes = [...document.querySelectorAll('.name')].map((name) => [name.textContent, name.getBoundingClientRect()]);
+  const box = (id) => document.getElementById(id).getBoundingClientRect();
+  const [globe, facts, lines] = [box('globe'), box('summary'), box('lines')];
+  const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  boxes.forEach(([name, at], i) => {
+    if (at.left < 0 || at.right > innerWidth) wrong.push(`${name} is outside`);
+    if (meet(at, globe)) wrong.push(`${name} lies on the globe`);
+    if (lines.width && meet(at, lines)) wrong.push(`${name} lies on the lines`);
+    if (meet(at, facts)) wrong.push(`${name} lies on the headline`);
+    for (const [other, there] of boxes.slice(i + 1)) if (meet(at, there)) wrong.push(`${name} and ${other}`);
+  });
+  if (document.documentElement.scrollHeight > innerHeight + 1) wrong.push('it scrolls');
+  return wrong;
+})()"""
 CHECK_SCREEN = """(() => {
   const wrong = [];
   if (document.documentElement.scrollWidth > innerWidth) wrong.push('wider than the screen');
@@ -441,8 +566,12 @@ def test_everything_fits_and_can_be_touched(start, size):
     time.sleep(0.5)
     assert chrome.run(CHECK_SCREEN) == []
     chrome.run("document.getElementById('more').click()")
-    chrome.until("document.querySelectorAll('#agents li').length === 4")
+    chrome.until("document.getElementById('sheet').open")
     assert chrome.run(CHECK_SCREEN) == []
+    chrome.run("document.getElementById('sheet').close(), orchestratorApp.page.home()")
+    chrome.until("orchestratorApp.page.isHome && document.querySelectorAll('.name').length === 16")
+    time.sleep(0.4)
+    assert chrome.run(CHECK_HOME) == []
 
 
 def test_with_reduced_motion_the_globe_stands_still(start):

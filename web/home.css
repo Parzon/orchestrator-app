@@ -28,12 +28,13 @@ body.home #globe { left: calc(var(--home-x, 50vw) - var(--home-globe) / 2); top:
 #middle { display: block; max-width: 92%; margin: 0 auto; color: #fff; font-size: 17px; line-height: 1.3; text-wrap: balance; text-shadow: 0 0 4px #05080a, 0 0 10px #05080a, 0 0 16px #05080a; } #middle.picked { font-size: 21px; font-weight: 700; }
 
 #lines { list-style: none; padding: 0 20px; } #lines li + li { border-top: 1px solid #ffffff14; }
-#lines button { display: flex; align-items: baseline; gap: 9px; width: 100%; min-height: 44px; padding: 10px 0; text-align: left; font-size: 16px; line-height: 1.4; white-space: nowrap; color: var(--dim); }
-#lines i { flex: none; align-self: center; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--work); } #lines .needs i { background: none; border: 2.5px solid var(--need); width: 11px; height: 11px; margin: 0 3px 0 -1px; } #lines .broken i { background: linear-gradient(45deg, transparent 42%, var(--broke) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--broke) 42% 58%, transparent 58%); border-radius: 0; width: 12px; height: 12px; margin: 0 3px 0 -2px; }
-#lines b { font-weight: 400; color: var(--white); } #lines span { overflow: hidden; text-overflow: ellipsis; }
+#lines button { display: flex; align-items: baseline; gap: 9px; width: 100%; min-height: 44px; padding: 10px 0; text-align: left; font-size: 16px; line-height: 1.4; color: var(--dim); }
+#lines i { flex: none; align-self: flex-start; margin-top: 7px; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--work); } #lines .needs i { background: none; border: 2.5px solid var(--need); width: 11px; height: 11px; margin: 6px 3px 0 -1px; } #lines .broken i { background: linear-gradient(45deg, transparent 42%, var(--broke) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--broke) 42% 58%, transparent 58%); border-radius: 0; width: 12px; height: 12px; margin: 5px 3px 0 -2px; }
+#lines b { flex: none; font-weight: 400; color: var(--white); } #lines span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #details { align-self: flex-start; display: flex; align-items: center; min-height: 44px; margin-left: 20px; color: var(--dim); font-size: 15px; text-decoration: none; }
 
 /* one agent */
+#card header { margin-right: 0; } #card h2 { font-size: 23px; font-weight: 400; } #card-close { margin-right: -8px; }
 #card-state { color: var(--soft); font-size: 17px; } #card-state.working { color: var(--work); } #card-state.needs { color: var(--need); } #card-state.broken { color: var(--broke); }
 #card-about { margin: 12px 0 14px; color: var(--soft); font-size: 16px; }
 #card-ask button { display: block; width: 100%; min-height: 48px; padding: 10px 0; text-align: left; color: var(--cyan); font-size: 17px; line-height: 1.4; border-bottom: 1px solid var(--line); } #card button:disabled { color: var(--dim); cursor: default; }
@@ -45,11 +46,11 @@ body.home #globe { left: calc(var(--home-x, 50vw) - var(--home-globe) / 2); top:
   :root { --home-globe: min(330px, 40dvh); }
   #home { position: relative; padding: 0; } #ring { position: absolute; inset: 24px 0; margin: 0; }
   #facts { position: absolute; z-index: 1; left: 56px; top: 44px; width: 340px; padding: 0; pointer-events: none; } #title { font-size: 36px; line-height: 1.22; text-wrap: balance; } #summary { margin: 12px 0 0; font-size: 18px; line-height: 1.5; }
-  #lines { position: absolute; z-index: 1; left: 56px; bottom: 92px; width: 330px; padding: 0; } #lines button { white-space: normal; flex-wrap: wrap; gap: 0 9px; } #lines span { flex-basis: 100%; padding-left: 22px; font-size: 15.5px; }
+  #lines { position: absolute; z-index: 1; left: 56px; bottom: 92px; width: 330px; padding: 0; } #lines button { flex-wrap: wrap; gap: 0 9px; } #lines b { flex: 1; } #lines span { flex-basis: 100%; padding-left: 22px; font-size: 15.5px; }
   #details { position: absolute; z-index: 1; left: 56px; bottom: 34px; margin: 0; }
-  .name { font-size: 19px; } .name.working, .name.needs, .name.broken { font-size: 22px; } #middle { font-size: 26px; } #middle.picked { font-size: 30px; }
+  .name { font-size: 19px; } .name.working, .name.needs, .name.broken { font-size: 22px; } #middle { font-size: 26px; max-width: 60%; } body.home > header { right: 40px; top: 28px; } #middle.picked { font-size: 30px; }
   body.home #globe:hover ~ * { cursor: pointer; } .name { cursor: pointer; }
-  #card[open] { position: fixed; inset: 50% 48px auto auto; transform: translateY(-50%); width: 320px; max-height: 80dvh; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: come .3s ease-out; }
+  #card[open] { position: fixed; inset: 50% 44px auto auto; transform: translateY(-50%); width: 300px; overflow-x: hidden; max-height: 80dvh; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: come .3s ease-out; }
 }
 @media (max-height: 700px) { :root { --home-globe: 116px; } #title { font-size: 23px; } #summary { font-size: 15px; } #ring { margin: 6px 0 4px; } #lines button { min-height: 40px; padding: 8px 0; } #details { min-height: 36px; } }
 @media (max-height: 500px) and (max-width: 899px) { #lines, #details { display: none; } }

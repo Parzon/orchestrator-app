@@ -214,8 +214,11 @@ class Pretend:
                 self._results.append(work)
 
     def _speak(self, turn: dict[str, Any], sentences: list[str], **at_the_end: Any) -> None:
+        if at_the_end["state"] == "done":  # as the real one: the words are there before their sounds
+            self._change(turn, text=" ".join(sentences), **at_the_end)
         for text in sentences:
             sound = {"n": len(turn["sounds"]), "seconds": self._script["sounds"][text]["seconds"], "text": text, "kind": "answer"}
-            self._change(turn, text=f"{turn['text']} {text}".strip(), sounds=[*turn["sounds"], sound])
+            so_far = turn["text"] if turn["state"] == "done" else f"{turn['text']} {text}".strip()
+            self._change(turn, text=so_far, sounds=[*turn["sounds"], sound])
             self._sleep(0.3)
         self._change(turn, sounds_complete=True, **at_the_end)

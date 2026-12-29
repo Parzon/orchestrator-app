@@ -136,7 +136,7 @@ export class View {
     const { ears, speaker, mouth, take } = talk;
     if (ears.isOpen && ears.level !== undefined) $("mic").style.setProperty("--level", Math.min(1, ears.level * 9).toFixed(2));
     let progress = null;
-    if (speaker.current) progress = spokenShare(talk.list.get(speaker.current.key), speaker.current, mouth.seconds);
+    if (speaker.current) progress = spokenShare(talk.list.get(speaker.current.key), speaker.current, speaker.current.over ? speaker.current.seconds : mouth.seconds);
     else if (take && (take.by === "free" || take.by === "question") && ears.listener?.pausePassed > 0.12) progress = 1 - ears.listener.pausePassed;
     this.globe.setProgress(progress);
   }

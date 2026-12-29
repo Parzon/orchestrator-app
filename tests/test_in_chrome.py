@@ -68,10 +68,11 @@ def start(door: Door, tmp_path: Path) -> Iterator:
 
 def played_twice(pretend: Pretend) -> bool:
     """Two sentences were played to their end, and the orchestrator was told so; the last word of it takes a moment."""
-    end = time.monotonic() + 3
+    end = time.monotonic() + 8
     while len(pretend.received.played) < 4 and time.monotonic() < end:
         time.sleep(0.02)
-    return [event for _, _, event in pretend.received.played] == ["started", "ended"] * 2
+    assert [(n, event) for _, n, event in pretend.received.played] == [(0, "started"), (0, "ended"), (1, "started"), (1, "ended")]
+    return True
 
 
 def seconds_of(sound: bytes) -> float:
@@ -200,28 +201,52 @@ def test_without_permission_it_says_so_and_typing_works(start, pretend):
     chrome.until(f"{LAST}.text.includes('light is off')")
 
 
-def test_the_connection_breaks_and_the_words_are_still_there(start, door, pretend):
+def test_the_answer_is_lost_on_the_way_and_nothing_is_asked_twice(start, door, pretend):
+    """The connection breaks after the words have arrived: they go out again under the same key and count once."""
     chrome = start("today", 25.0)
     door.lose_next_answer = True
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    time.sleep(1.5)
+    chrome.up()
+    chrome.until(f"{LAST}?.heard && {TALK}.speaker.isSpeaking", 30)
+    assert len(pretend.received.speech) == 1
+    assert len(pretend.received.speech[0][1]["key"]) == 32
+
+
+def test_words_survive_a_closed_app_without_a_server(start, door, pretend):
+    chrome = start("today", 25.0)
+    chrome.until("Boolean(navigator.serviceWorker.controller)")
     chrome.down("#globe")
     chrome.until(f"{TALK}.take?.heard")
     time.sleep(1.5)
     door.shutdown()
     door.server_close()
     chrome.up()
-    chrome.until(f"{LAST}?.delivery === 'asks' && !{TALK}.online")
+    chrome.until(f"{LAST}?.delivery === 'kept' && !{TALK}.online")
+    assert "Your words are kept" in chrome.run("document.getElementById('line').innerText")
     chrome.call("Page.reload")
-    chrome.until("globalThis.orchestratorApp && document.readyState === 'complete'")  # the app opens without a server
-    chrome.until(f"{LAST}?.delivery === 'asks'")
+    chrome.until("globalThis.orchestratorApp && document.readyState === 'complete'", 30)  # it opens without a server
+    chrome.until(f"{LAST}?.delivery === 'kept'")
     again = serve(pretend, door.port)
-    chrome.until(f"{TALK}.online", 20)
-    assert pretend.received.speech == []
-    time.sleep(0.6)
-    chrome.tap("#yes")
-    chrome.until(f"{LAST}.heard", 20)
+    chrome.until(f"{LAST}.heard", 30)
+    assert len(pretend.received.speech) == 1
     assert seconds_of(pretend.received.speech[0][0]) > 1
     again.shutdown()
     again.server_close()
+
+
+@pytest.mark.parametrize("delay_seconds", [0.05, 0.15])
+def test_over_a_slow_way_every_sentence_is_heard(start, door, pretend, delay_seconds):
+    chrome = start("today", 25.0)
+    door.delay_seconds = delay_seconds
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    time.sleep(1.5)
+    chrome.up()
+    chrome.until(f"{TALK}.speaker.isSpeaking", 20)
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'", 20)
+    assert played_twice(pretend)
 
 
 def test_room_mode_listens_shows_it_and_can_be_silenced(start):

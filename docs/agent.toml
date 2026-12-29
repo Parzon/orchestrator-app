@@ -1,0 +1,20 @@
+# For agents.toml of the orchestrator. The program only reads fixed answers from its own code.
+[[agent]]
+id = "app"
+name = "App"
+command = ["python3", "~/projects/orchestrator-app/bin/app-agent"]
+good_for = "how to use and reach this voice app: Home Screen, Action button, room mode, microphone, connection; not lights or appointments"
+examples = [
+  "How do I put you on my Home Screen?",
+  "How can I start you with the Action button?",
+  "Can you listen while my phone is locked?",
+  "How does room mode work?",
+  "Why do you keep asking for the microphone?",
+  "How do I interrupt you?",
+  "What do I do when there is no connection?",
+  "Can I start you with Siri?",
+  "How do I put you on the tablet in the kitchen?",
+]
+phrases = ["how do i put you on [my|the] home screen", "how does room mode work"]
+slow = false
+enabled = true

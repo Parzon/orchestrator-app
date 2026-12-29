@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import select
 import subprocess
 import tempfile
 import time
@@ -17,12 +18,12 @@ class Chrome:
         read_theirs, self._write = os.pipe()
         self._read, write_theirs = os.pipe()
         flags = [
-            "--headless=new", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", "--disable-sync",
+            "--headless=new", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--password-store=basic",
             "--disable-background-networking", "--disable-component-update", "--mute-audio", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
             "--use-fake-device-for-media-stream", f"--user-data-dir={tempfile.mkdtemp(prefix='orchestrator-app-chrome-')}",
         ]
         if microphone:
-            flags.append(f"--use-file-for-audio-capture={microphone}%noloop")
+            flags.append(f"--use-file-for-fake-audio-capture={microphone}%noloop")
         if allow_microphone:
             flags.append("--use-fake-ui-for-media-stream")
 
@@ -56,6 +57,8 @@ class Chrome:
 
     def _next(self) -> dict[str, Any]:
         while b"\0" not in self._buffer:
+            if not select.select([self._read], [], [], 60)[0]:
+                raise RuntimeError("Chrome has not answered for a minute")
             piece = os.read(self._read, 1 << 20)
             if not piece:
                 raise RuntimeError("Chrome has ended")

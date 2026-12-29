@@ -33,6 +33,17 @@ test("the first sentence is played while the rest is still being made", async ()
   assert.deepEqual(mouth.played, ["t1/0", "t1/1"]);
 });
 
+test("the words are done long before their sounds: they are still played", async () => {
+  for (const state of ["done", "failed"]) {
+    const { hold, link, mouth } = await world();
+    await hold();
+    await link.update("t1", { heard: "x", state, text: "One." });
+    await link.update("t1", { sounds: [sound(0, "One.")] });
+    await link.update("t1", { sounds_complete: true });
+    assert.deepEqual(mouth.played, ["t1/0"], state);
+  }
+});
+
 test("a tap starts and the next tap sends", async () => {
   const { talk, link } = await world();
   void talk.press();

@@ -12,6 +12,7 @@ export class Speaker {
     this.current = null;                        // { key, n, seconds, text }
     this.fetched = new Map();
     this.busy = false;
+    this.reports = Promise.resolve();
   }
 
   get isSpeaking() { return this.current !== null; }
@@ -26,7 +27,7 @@ export class Speaker {
         this.asked = false;
         while (await this.sayNext());
       }
-    } finally { this.busy = false; }
+    } finally { this.busy = false; if (this.current?.over) this.current = null; }
   }
 
   /** Say one sentence. False when there is nothing to say now. */
@@ -52,7 +53,8 @@ export class Speaker {
     this.report(key, sound.n, "started");
     this.prepare(key, sound.n + 1);
     const how = await this.mouth.play(bytes);
-    this.current = null;
+    const after = this.list.get(key);
+    this.current = how === "ended" && after && nextSound(after) ? { ...this.current, over: true } : null;     // no flicker between two sentences
     if (how === "ended") this.report(key, sound.n, "ended");
     if (how === "blocked") { this.list.change(key, { next: sound.n }); this.on.blocked(); return false; }
     const entry = this.list.get(key);
@@ -78,7 +80,8 @@ export class Speaker {
   report(key, n, event) {
     const entry = this.list.get(key);
     if (!entry?.id) return;
-    this.link.played(entry, n, event, this.device).catch(() => {});       // it only helps the orchestrator to know
+    // one after the other: over a slow way "ended" must not arrive after the "started" of the next sentence
+    this.reports = this.reports.then(() => this.link.played(entry, n, event, this.device)).catch(() => {});
   }
 
   prepare(key, n) {

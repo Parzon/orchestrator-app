@@ -30,7 +30,8 @@ export function absorb(entry, turn) {
   };
 }
 
-export const isSettled = (entry) => SETTLED.includes(entry.state) && (entry.soundsComplete || !entry.sounds.length || entry.state !== "done");
+/** Nothing more comes. "done" alone is not the end: the words are often there two seconds before their sounds. */
+export const isSettled = (entry) => SETTLED.includes(entry.state) && (entry.soundsComplete || !entry.aloud || entry.state === "stopped");
 
 /** Speech was sent and there were no words in it. */
 export const wasNothing = (entry) => entry.delivery === "arrived" && ["done", "failed"].includes(entry.state) && !entry.heard && entry.kind === "turn";
@@ -46,7 +47,7 @@ const isDoubtful = (entry) => !entry.heard && (entry.by === "free" || entry.by =
 export const nextSound = (entry) => (entry.aloud && !isDoubtful(entry) ? entry.sounds.find((sound) => sound.n >= entry.next) ?? null : null);
 
 /** Nothing more will be said for this entry. */
-export const isSpoken = (entry) => !nextSound(entry) && (!entry.aloud || entry.soundsComplete || SETTLED.includes(entry.state));
+export const isSpoken = (entry) => !nextSound(entry) && (!entry.aloud || entry.soundsComplete || isSettled(entry));
 
 /** Who speaks next: the answer to what was said last, then questions that wait, then results of slow work. */
 export function nextToSpeak(entries) {

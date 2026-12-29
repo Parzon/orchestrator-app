@@ -132,6 +132,41 @@ def test_hold_speak_and_hear_the_answer(start, pretend):
     assert played_twice(pretend)
 
 
+def test_the_sounds_are_made_in_the_browser_and_end_before_the_voice(start, pretend):
+    """The real Web Audio: what is played when, and that nothing of it lies under the voice."""
+    watch = """(() => {
+      const { cues, mouth } = orchestratorApp.talk;
+      globalThis.log = [];
+      const [play, working, voice] = [cues.play.bind(cues), cues.startWorking.bind(cues), mouth.play.bind(mouth)];
+      cues.play = async (name) => { log.push(name); await play(name); log.push(cues.context?.state); };
+      cues.startWorking = async () => { log.push('working'); await working(); };
+      mouth.play = (bytes) => { log.push(cues.bed || cues.isSounding ? 'voice over a sound' : 'voice'); return voice(bytes); };
+    })()"""
+    chrome = start("today", 20.0)
+    chrome.run(watch)
+    chrome.down("#globe")
+    chrome.until(f"{TALK}.take?.heard")
+    time.sleep(1.4)
+    chrome.up()
+    chrome.until(f"{TALK}.speaker.isSpeaking", 20)
+    assert chrome.run("log.filter((one) => one !== 'running')") == ["listening", "sent", "voice"]
+    assert "suspended" not in chrome.run("log")
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'", 20)
+    chrome.run(f"log.length = 0; {TALK}.type('Compare heat pumps for a small house')")
+    chrome.until("log.filter((one) => one === 'voice').length === 3", 30)
+    assert "news" in chrome.run("log")
+    assert "voice over a sound" not in chrome.run("log")
+
+
+def test_a_long_wait_has_its_sound(start, pretend):
+    pretend.next_heard = [""]
+    chrome = start(30.0)
+    chrome.run(f"{TALK}.touched(); {TALK}.link.turn = () => new Promise(() => {{}}); {TALK}.type('hello')")
+    chrome.until(f"{TALK}.cues.bed?.sources.length >= 1", 8)
+    chrome.run(f"{TALK}.setVisible(false)")
+    assert chrome.run(f"{TALK}.cues.bed") is None
+
+
 def test_sliding_away_sends_nothing(start, pretend):
     chrome = start("today", 20.0)
     chrome.down("#globe")

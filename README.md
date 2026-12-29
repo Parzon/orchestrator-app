@@ -13,6 +13,7 @@ Talk to a home orchestrator from an iPhone or a Mac, in a plain web page.
 - **Tap to interrupt.** The answer stops at once and the app listens.
 - **You see what happens:** what was heard, which agent is at work on what, the sentence that is being spoken, tables and lists that an agent sends along (folded, a tap opens them), and results of slow work when they are ready.
 - **Actions that matter wait for your tap.** A finger that was already on its way does not count: the buttons take nothing in their first half second.
+- **Soft sounds** instead of filler words: listening, sent, working (only after 1.2 seconds), a result is there, nothing heard, trouble. They are made in the browser and never lie under the voice. A switch turns them off.
 - **Nothing is lost.** Without a connection it says what is wrong ("Turn on Tailscale") and keeps your words, also when the app is closed. They are sent once. After two minutes it asks first.
 - **Typing** does the same as speaking.
 
@@ -39,6 +40,8 @@ For real, the [orchestrator](https://github.com/Parzon/orchestrator) serves the 
 | Address | |
 |---|---|
 | `/?listen` | listen at once, for a Shortcut |
+
+The sounds as files, for other devices or to listen to: `node tools/render-sounds.mjs FOLDER`.
 
 Tests: `./check`. It needs [uv](https://docs.astral.sh/uv/); with `node` (18 or later) and Chrome it also tests the app itself, and says so when it cannot.
 

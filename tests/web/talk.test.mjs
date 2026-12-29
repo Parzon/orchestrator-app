@@ -9,11 +9,14 @@ test("hold, speak, let go: it is sent, answered aloud, and reported as played", 
   assert.equal(ears.listener.mode, "record");
   clock.time += 1500;
   talk.release();
-  await settle();
-  assert.equal(ears.isOpen, false, "the microphone closes with the finger");
+  await clock.pass(280);
+  assert.equal(ears.isOpen, true, "the last syllable is still taken");
+  assert.equal(link.named("hear").length, 0);
+  await clock.pass(30);
+  assert.equal(ears.isOpen, false);
   const [, , options] = link.named("hear")[0];
   assert.equal(options.speak, true);
-  assert.equal(options.startedMsAgo, 1500);
+  assert.equal(options.startedMsAgo, 1800);
   await link.update("t1", { heard: "what is on", ...answer("One.", "Two.") });
   assert.deepEqual(mouth.played, ["t1/0"]);
   await mouth.end();
@@ -44,17 +47,48 @@ test("the words are done long before their sounds: they are still played", async
   }
 });
 
-test("a long hold without any sound is not passed over in silence", async () => {
-  const { talk, ears, hold, link, clock } = await world();
-  ears.listener.nothing = true;
+test("a recording that cannot hold a word is answered here at once, with a line and a sound", async () => {
+  for (const [listener, words] of [[{ nothing: true }, /too short/], [{ loudest: 0 }, /Nothing came from the microphone/], [{ surest: 0.05 }, /did not hear any words/]]) {
+    const { talk, ears, hold, link, cues } = await world();
+    Object.assign(ears.listener, listener);
+    await hold();
+    assert.equal(link.named("hear").length, 0);
+    assert.match(talk.hint, words);
+    assert.deepEqual(cues.played, ["listening", "nothing"]);
+    await talk.press();
+    assert.equal(talk.hint, null);
+  }
+});
+
+test("a soft voice is sent as long as the voice detector is not there to judge it", async () => {
+  const { ears, hold, link } = await world();
+  Object.assign(ears.listener, { surest: 0.05, net: { isExact: false } });
   await hold();
-  assert.equal(link.named("hear").length, 0);
-  assert.match(talk.hint, /Nothing came from the microphone/);
-  await talk.press();
-  assert.equal(talk.hint, null);
-  clock.time += 100;
+  assert.equal(link.named("hear").length, 1);
+});
+
+test("the finger is lifted before the microphone was open: it says so", async () => {
+  const { talk, ears, clock, cues, link } = await world();
+  let allow;
+  ears.slow = new Promise((done) => { allow = done; });
+  void talk.press();
+  clock.time += 900;
   talk.release();
-  assert.equal(talk.hint, null, "a short touch by accident is");
+  allow();
+  await settle();
+  assert.match(talk.hint, /not open yet/);
+  assert.deepEqual(cues.played, ["nothing"]);
+  assert.equal(link.named("hear").length, 0);
+});
+
+test("a call takes the microphone away in the middle of a sentence: the half is sent", async () => {
+  const { talk, link, clock } = await world();
+  await talk.press();
+  clock.time += 2000;
+  talk.earsLost(new Float32Array(32000));
+  await settle();
+  assert.equal(link.named("hear").length, 1);
+  assert.equal(talk.take, null);
 });
 
 test("the first sound is asked for before it exists, and once", async () => {
@@ -67,13 +101,14 @@ test("the first sound is asked for before it exists, and once", async () => {
 });
 
 test("a tap starts and the next tap sends", async () => {
-  const { talk, link } = await world();
+  const { talk, link, clock } = await world();
   void talk.press();
   talk.keepOn();
   await settle();
   assert.equal(talk.take.by, "tap");
   talk.finish();
-  await settle();
+  talk.finish();
+  await clock.pass(300);
   assert.equal(link.named("hear").length, 1);
 });
 
@@ -133,7 +168,7 @@ test("the microphone is never open while the answer is played", async () => {
 });
 
 test("a touch interrupts the answer and listens at once; the work is not stopped", async () => {
-  const { talk, hold, link, mouth, ears } = await world();
+  const { talk, hold, link, mouth, ears, clock } = await world();
   await hold();
   await link.update("t1", { heard: "x", ...answer("One.", "Two.") });
   await talk.press();
@@ -141,7 +176,7 @@ test("a touch interrupts the answer and listens at once; the work is not stopped
   assert.equal(ears.listener.mode, "record");
   assert.equal(link.named("stop").length, 0);
   talk.release();
-  await settle();
+  await clock.pass(300);
   assert.equal(mouth.played.length, 1, "the rest of the first answer is not read out later");
 });
 

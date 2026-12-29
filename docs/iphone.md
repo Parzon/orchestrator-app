@@ -66,6 +66,12 @@ Known trouble: started by the Action Button, Dictate Text was reported to show a
 | The microphone stays unavailable after the system's sound service was reset (repaired in [Safari 27.2](https://developer.apple.com/documentation/safari-release-notes/safari-27_2-release-notes)) | "The microphone is not allowed", although it is | Update to 27.2. Before that: restart Safari |
 | The microphone needs 0.5 to 0.9 s to open, by the report of one tester ([326286](https://bugs.webkit.org/show_bug.cgi?id=326286)) | The first word is missing | Speak when the red point says **Microphone open** |
 
+**The silent switch.** The answer is always heard, as in any player. The soft sounds (sent, working, trouble) obey the switch: iOS treats Web Audio like a ringtone ([WebKit 237322](https://bugs.webkit.org/show_bug.cgi?id=237322)). While the microphone is open iOS treats the page like a call, so the sound "listening" may be heard even then. Not tried.
+
+**No vibration.** iOS gives web pages no way to vibrate. A trick with a hidden switch worked up to iOS 26.4 and is reported to be closed since 26.5 ([ios-haptics](https://unpkg.com/ios-haptics@3.1.1/README.md)).
+
+**The first and the last word.** Recording begins as soon as iOS hands over the microphone, and only then the rising sound comes: it means "speak now". 0.3 seconds after lifting the finger are still taken. The voice detector (1.2 MB) is loaded when the app starts, no longer with the first press. The last line of the settings says how long the microphone took to open and how much was recorded.
+
 **Sound begins only after a touch.** The first tap on the page unlocks it. After a restart the page may say "Tap to hear the answer". **The screen stays on** in hands-free; for icons on the Home Screen that needs iOS 18.4 or later ([Apple](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes)).
 
 ## Not tried: please test on your iPhone, in this order

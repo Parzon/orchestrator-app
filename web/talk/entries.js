@@ -48,11 +48,11 @@ export const wasNothing = (entry) => entry.delivery === "arrived" && ["done", "f
 export const canStillGrow = (entry) => entry.by === "free" && Boolean(entry.samples) && !entry.sounds.length
   && ["hearing", "thinking"].includes(entry.state) && !entry.steps.some((step) => step.state !== "waiting");
 
-/** Heard by itself, and no words in it (yet): perhaps a door or the television. Nothing is said about that. */
-const isDoubtful = (entry) => !entry.heard && entry.by === "free";
+/** A recording without words (yet): perhaps a door, or a finger lifted too soon. A sound says so, never a voice. */
+const isWordless = (entry) => !entry.heard && entry.kind === "turn" && entry.by !== "typed";
 
-/** The sound to play next, or null when there is none yet or none left. */
-export const nextSound = (entry) => (entry.aloud && !isDoubtful(entry) ? entry.sounds.find((sound) => sound.n >= entry.next) ?? null : null);
+/** The sound to play next, or null when there is none yet or none left. What an agent is doing is shown, not spoken. */
+export const nextSound = (entry) => (entry.aloud && !isWordless(entry) ? entry.sounds.find((sound) => sound.n >= entry.next && sound.kind !== "progress") ?? null : null);
 
 /** Nothing more will be said for this entry. */
 export const isSpoken = (entry) => !nextSound(entry) && (!entry.aloud || entry.soundsComplete || isSettled(entry));

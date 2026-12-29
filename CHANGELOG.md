@@ -2,6 +2,12 @@
 
 What changed for someone using this. Newest first.
 
+## 0.3.0
+- Soft sounds: listening, sent, working, a result, nothing heard, trouble, closed. With a switch.
+- What an agent does is shown and no longer spoken.
+- The first press does not wait for the voice detector any more, and 0.3 seconds after lifting the finger are recorded.
+- A recording that is too short or without any voice is answered on the phone at once.
+
 ## 0.2.0
 - One screen with two states: the large globe when it is empty, a chat with the globe as its talk button otherwise. The text field is always there.
 - What an agent sends to look at is folded under the answer.

@@ -4,8 +4,8 @@
 import { isSpoken, nextSound, nextToSpeak } from "./entries.js";
 
 export class Speaker {
-  /** `list` holds the entries. `mayStart()` says whether the room is ours; `on.starts` is awaited before the first
-      sound (the microphone must be closed by then); `on.silent(entry, how)` follows the last one. */
+  /** `list` holds the entries. `mayStart()` says whether the room is ours; `on.starts(entry)` is awaited before each
+      sentence (the microphone must be closed and our other sounds over by then); `on.silent(entry, how)` follows the last one. */
   constructor({ list, mouth, link, device, mayStart, on }) {
     Object.assign(this, { list, mouth, link, device, mayStart, on });
     this.floor = null;                          // key of the entry that is being read out
@@ -43,7 +43,7 @@ export class Speaker {
     const bytes = await this.bytesOf(entry, sound.n);
     if (!bytes) { this.list.change(entry.key, { aloud: false }); return true; }
     if (!this.mayStart()) return false;         // fetching takes time: the owner may have begun to speak
-    await this.on.starts();
+    await this.on.starts(entry);
     if (!this.mayStart() || nextSound(this.list.get(entry.key) ?? entry)?.n !== sound.n) return false;
     return this.play(entry.key, sound, bytes);
   }

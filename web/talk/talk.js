@@ -203,7 +203,7 @@ export class Talk {
     this.changed();
   }
 
-  afterTake() { if (this.running) { if (this.ears.isOpen) this.ears.listener.watch(); else void this.listen(); } else this.closeEars(); }
+  afterTake() { if (this.running) void this.listen(); else this.closeEars(); }
 
   /** An answer is still being made: the silence is not the owner's. */
   get isAwaiting() { return this.list.all().some((entry) => entry.kind === "turn" && entry.by !== "server" && entry.state !== "confirm" && ["sending", "arrived"].includes(entry.delivery) && !isSettled(entry)); }

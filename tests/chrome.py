@@ -1,6 +1,7 @@
 """Drive a real Chrome over its debugging pipe with the standard library only: no driver, no web socket."""
 
 import base64
+import fcntl
 import json
 import os
 import select
@@ -43,11 +44,12 @@ class Chrome:
         if allow_microphone:
             flags.append("--use-fake-ui-for-media-stream")
 
+        # high numbers first: 3 and 4 may be these very pipes, and copying one would destroy the other
+        far = [fcntl.fcntl(one, fcntl.F_DUPFD, 100) for one in (read_theirs, write_theirs)]
+
         def connect() -> None:
-            os.dup2(read_theirs, 30)
-            os.dup2(write_theirs, 31)
-            os.dup2(30, 3)
-            os.dup2(31, 4)
+            os.dup2(far[0], 3)
+            os.dup2(far[1], 4)
 
         environment = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
         self._process = subprocess.Popen(
@@ -58,8 +60,8 @@ class Chrome:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        os.close(read_theirs)
-        os.close(write_theirs)
+        for one in (read_theirs, write_theirs, *far):
+            os.close(one)
         self._buffer = b""
         self._number = 0
         self.problems: list[str] = []

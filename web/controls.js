@@ -2,14 +2,14 @@
 
 const $ = (id) => document.getElementById(id);
 const TAP_MS = 320;                         // shorter than this is a tap: listen until the next one
+const KEYBOARD_PX = 140;                    // the bars of the browser take less from the height, a keyboard takes more
 const TOO_SOON_MS = 450;                    // a finger that was on its way to the globe must not answer a question
 
-export function connectControls({ talk, link, keep, room, stayAwake }) {
+export function connectControls({ talk, link, stayAwake }) {
   connectGlobe(talk);
   connectKeys(talk);
   connectTyping(talk);
-  connectSheet({ talk, link, keep });
-  const set = (settings) => { talk.set(settings); room.tick(talk.settings); void stayAwake(); };
+  connectSheet({ talk, link });
 
   for (const kind of ["pointerup", "click", "keydown"]) document.addEventListener(kind, () => { talk.touched(); void stayAwake(); }, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => { talk.setVisible(document.visibilityState === "visible"); void stayAwake(); });
@@ -17,18 +17,9 @@ export function connectControls({ talk, link, keep, room, stayAwake }) {
   window.addEventListener("pagehide", () => talk.setVisible(false));
   window.addEventListener("pageshow", () => talk.setVisible(document.visibilityState === "visible"));
 
-  $("mode").addEventListener("click", ({ target }) => { if (target.dataset.mode) set({ mode: target.dataset.mode }); });
-  $("mode").addEventListener("keydown", (event) => {
-    if (!event.key.startsWith("Arrow")) return;
-    event.preventDefault();
-    set({ mode: talk.settings.mode === "hold" ? "free" : "hold" });
-    document.querySelector('#mode [aria-checked="true"]')?.focus();
-  });
-  $("mic").addEventListener("click", () => (talk.free ? talk.setMuted(talk.ears.isOpen) : talk.discard()));
-  $("voice").addEventListener("click", () => set({ voice: !talk.settings.voice }));
-  $("room").addEventListener("click", () => { set({ room: true }); document.documentElement.requestFullscreen?.().catch(() => {}); });
-  $("leave").addEventListener("click", () => { $("leave").hidden = true; set({ room: false }); if (document.fullscreenElement) void document.exitFullscreen(); });
-  document.addEventListener("pointerup", ({ target }) => { if (talk.settings.room && target !== $("leave")) showLeave(); });
+  $("mic").addEventListener("click", () => { if (talk.take) talk.discard(); talk.end(); });
+  $("voice").addEventListener("click", () => talk.set({ voice: !talk.settings.voice }));
+  $("fresh").addEventListener("click", () => talk.startAnew());
 
   const answer = (yes) => {
     const box = $("question");
@@ -45,13 +36,6 @@ export function connectControls({ talk, link, keep, room, stayAwake }) {
     if (target.dataset.act === "stop-work") void talk.stopWork(target.dataset.key);
     if (target.dataset.act === "rest") void talk.type("more");
   });
-}
-
-let hideLeave = 0;
-function showLeave() {
-  $("leave").hidden = false;
-  clearTimeout(hideLeave);
-  hideLeave = setTimeout(() => { $("leave").hidden = true; }, 5000);
 }
 
 function connectGlobe(talk) {
@@ -91,7 +75,7 @@ function connectGlobe(talk) {
   });
 }
 
-/** On a computer: hold the space bar to talk, Escape to stop, M for the microphone. */
+/** On a computer: hold the space bar to talk, Escape to stop. */
 function connectKeys(talk) {
   let heldSince = null;
   const isFree = ({ target }) => !target.closest?.("input, textarea, dialog, button:not(#globe)");
@@ -102,7 +86,7 @@ function connectKeys(talk) {
       event.preventDefault();
       if (event.repeat) return;
       if (talk.take) talk.finish(); else { heldSince = performance.now(); void talk.press(); }
-    } else if (event.key.toLowerCase() === "m" && talk.free) talk.setMuted(talk.ears.isOpen);
+    }
   });
   document.addEventListener("keyup", (event) => {
     if (event.code !== "Space" || heldSince === null) return;
@@ -118,21 +102,29 @@ function connectTyping(talk) {
   const submit = () => { const { value } = text; if (!value.trim()) return; text.value = ""; fit(); void talk.type(value); };
   fit();
   text.addEventListener("input", fit);
+  for (const kind of ["focus", "blur"]) text.addEventListener(kind, () => talk.changed());       // the globe makes room
   text.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); } });
   $("form").addEventListener("submit", (event) => { event.preventDefault(); submit(); });
-  $("type").addEventListener("click", () => { if (document.body.classList.toggle("typing")) text.focus(); });
-  // iPhones lay the keyboard over the page; what is left to see is the visual viewport
-  const view = window.visualViewport;
-  const fitScreen = () => {
-    const keyboard = window.innerHeight - view.height > 140;
-    document.body.classList.toggle("keyboard", keyboard);
-    document.body.style.setProperty("--height", keyboard ? `${view.height}px` : "100dvh");
-    if (keyboard) window.scrollTo(0, 0);
-  };
-  view?.addEventListener("resize", fitScreen);
+  send.addEventListener("pointerdown", (event) => event.preventDefault());                        // the keyboard stays
+  connectKeyboard();
 }
 
-function connectSheet({ talk, link, keep }) {
+/** iPhones lay the keyboard over the page and push the page up. What is left to see is the visual viewport: the page
+    takes exactly that place. */
+function connectKeyboard() {
+  const view = window.visualViewport;
+  const { body } = document;
+  const fitScreen = () => {
+    const isOpen = window.innerHeight - view.height > KEYBOARD_PX;
+    body.classList.toggle("keyboard", isOpen);
+    body.style.height = isOpen ? `${view.height}px` : "";
+    body.style.top = isOpen ? `${view.offsetTop}px` : "";
+  };
+  view?.addEventListener("resize", fitScreen);
+  view?.addEventListener("scroll", fitScreen);
+}
+
+function connectSheet({ talk, link }) {
   const sheet = $("sheet");
   $("more").addEventListener("click", async () => {
     sheet.showModal();
@@ -144,9 +136,7 @@ function connectSheet({ talk, link, keep }) {
     if (target.dataset.ask) { sheet.close(); void talk.type(target.dataset.ask); }
   });
   $("interrupt").addEventListener("change", ({ target }) => talk.set({ interrupt: target.checked }));
-  $("dim-from").addEventListener("change", ({ target }) => { if (target.value) talk.set({ dimFrom: target.value }); });
-  $("dim-to").addEventListener("change", ({ target }) => { if (target.value) talk.set({ dimTo: target.value }); });
-  $("fresh").addEventListener("click", () => { keep.forgetTurns(); for (const entry of talk.list.all()) if (entry.delivery === "arrived") talk.list.remove(entry.key); sheet.close(); });
+  $("free").addEventListener("change", ({ target }) => talk.set({ free: target.checked }));
 }
 
 /** Each agent with three of its sentences; a tap asks one. */

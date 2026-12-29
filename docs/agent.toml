@@ -3,18 +3,18 @@
 id = "app"
 name = "App"
 command = ["python3", "~/projects/orchestrator-app/bin/app-agent"]
-good_for = "how to use and reach this voice app: Home Screen, Action button, room mode, microphone, connection; not lights or appointments"
+good_for = "how to use and reach this voice app: Home Screen, Action button, hands-free, microphone, connection; not lights or appointments"
 examples = [
   "How do I put you on my Home Screen?",
   "How can I start you with the Action button?",
   "Can you listen while my phone is locked?",
-  "How does room mode work?",
+  "How does hands-free work?",
   "Why do you keep asking for the microphone?",
   "How do I interrupt you?",
   "What do I do when there is no connection?",
   "Can I start you with Siri?",
-  "How do I put you on the tablet in the kitchen?",
+  "Why does the microphone switch itself off?",
 ]
-phrases = ["how do i put you on [my|the] home screen", "how does room mode work"]
+phrases = ["how do i put you on [my|the] home screen", "how does hands free work"]
 slow = false
 enabled = true

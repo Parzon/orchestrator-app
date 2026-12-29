@@ -1,6 +1,6 @@
 # The app on an iPhone
 
-As of 29 December 2026: iOS 27.3 (14 December 2026) is the newest version. Every limit below has its source. **No iPhone was available while this was built:** what is marked "not tried" comes from Apple's documents or from bug reports by others, not from a test of ours. The list at the end says what to try first.
+As of 29 December 2026: iOS 27.3 (14 December 2026) is the newest version. Every limit below has its source. The owner uses it on an iPhone 14 Pro in Chrome (which is WebKit, like every browser on iOS). What is marked "not tried" comes from Apple's documents or from bug reports by others.
 
 ## Before you begin
 - **Tailscale** is installed on the iPhone and switched on. The app reaches the server only that way.
@@ -21,13 +21,13 @@ As of 29 December 2026: iOS 27.3 (14 December 2026) is the newest version. Every
 | Opened by a Shortcut | no reliable way, see below | yes |
 | Notifications | possible (the app does not use them yet) | no |
 
-If the question after each start annoys you more than Safari's bars, use Safari. For a tablet in a room use Safari too, or nobody is there to answer it after a restart.
+If the question after each start annoys you more than Safari's bars, use Safari.
 
 ## Start it with one press
 A Shortcut that opens the page and listens at once. Make it once:
 1. App **Shortcuts**, **+**, action **Open URLs**, address `https://YOUR-SERVER.ts.net/?listen`. Name it, for example, "Orchestrator".
 2. Give it to one of these:
-   - **Action Button** (iPhone 15 Pro and later): Settings, Action Button, swipe to **Shortcut**, choose it. ([Apple](https://support.apple.com/guide/shortcuts/apdfea15680b/ios))
+   - **Action Button** (iPhone 15 Pro and later, so not on a 14 Pro): Settings, Action Button, swipe to **Shortcut**, choose it. ([Apple](https://support.apple.com/guide/shortcuts/apdfea15680b/ios))
    - **Back Tap** (iPhone 8 and later): Settings, Accessibility, Touch, **Back Tap**, Double Tap or Triple Tap, choose it. ([Apple](https://support.apple.com/111772))
    - **Siri:** say "Siri, Orchestrator". The name of the Shortcut is the phrase.
    - **A phrase of your own without "Siri":** Settings, Accessibility, **Vocal Shortcuts**.
@@ -66,7 +66,7 @@ Known trouble: started by the Action Button, Dictate Text was reported to show a
 | The microphone stays unavailable after the system's sound service was reset (repaired in [Safari 27.2](https://developer.apple.com/documentation/safari-release-notes/safari-27_2-release-notes)) | "The microphone is not allowed", although it is | Update to 27.2. Before that: restart Safari |
 | The microphone needs 0.5 to 0.9 s to open, by the report of one tester ([326286](https://bugs.webkit.org/show_bug.cgi?id=326286)) | The first word is missing | Speak when the red point says **Microphone open** |
 
-**Sound begins only after a touch.** The first tap on the page unlocks it. In hands-free after a restart the page may say "Tap to hear the answer". **The screen stays on** in hands-free and room mode; for icons on the Home Screen that needs iOS 18.4 or later ([Apple](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes)).
+**Sound begins only after a touch.** The first tap on the page unlocks it. After a restart the page may say "Tap to hear the answer". **The screen stays on** in hands-free; for icons on the Home Screen that needs iOS 18.4 or later ([Apple](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes)).
 
 ## Not tried: please test on your iPhone, in this order
 1. Hold the globe and speak. Is the first word there? Does the red point go out when you let go?
@@ -75,4 +75,3 @@ Known trouble: started by the Action Button, Dictate Text was reported to show a
 4. Turn Tailscale off, speak, turn it on. "Turn on Tailscale. Your words are kept", and then the answer?
 5. Leave the Wi-Fi during a long answer.
 6. The Action Button with `?listen`.
-7. A tablet in room mode over a night.

@@ -145,6 +145,23 @@
       "sentences": [
         "The kitchen light is off."
       ]
+    },
+    {
+      "heard": "What is in the news this morning?",
+      "steps": [
+        {
+          "agent": "briefing",
+          "name": "Briefing",
+          "activity": "Reading this morning's news",
+          "ms": 1200
+        }
+      ],
+      "sentences": [
+        "Ten items this morning.",
+        "The first is a battery that charges in the cold, and it matters for your heat pump."
+      ],
+      "rest": "A group in Uppsala has cooled a cell with a new electrolyte to minus thirty degrees and charged it to eighty percent in a quarter of an hour. Until now cold cells had to be warmed first, which cost a tenth of the charge.\n\nThe second item is about the river: the town has agreed to open the old weir for fish, from March on. The path along the bank stays closed on two weekends for that.\n\nThree more are close to your work. A small language model now reads tables as well as large ones did a year ago, a museum has put its sky charts online for free use, and a study of night trains found that people sleep better in the middle of the car.",
+      "show": "1. **A battery for the cold.** Eighty percent in a quarter of an hour at minus thirty\n2. **The old weir opens** in March, for fish\n3. **Small models read tables**, a study with code\n4. **Sky charts of 1690**, free to use\n5. **Night trains:** sleep in the middle of the car\n6. A map of all swifts' nests in the town\n7. Rust 1.95 is out\n8. The library lends telescopes\n9. A bridge that hums has been quietened\n10. Snow above 900 metres on Friday"
     }
   ],
   "sounds": {
@@ -195,6 +212,14 @@
     "The kitchen light is off.": {
       "file": "the-kitchen-light-is-off.wav",
       "seconds": 1.51
+    },
+    "Ten items this morning.": {
+      "file": "ten-items-this-morning.wav",
+      "seconds": 1.61
+    },
+    "The first is a battery that charges in the cold, and it matters for your heat pump.": {
+      "file": "the-first-is-a-battery-that-charges-in-t.wav",
+      "seconds": 4.33
     }
   }
 }

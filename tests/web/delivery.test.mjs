@@ -128,6 +128,15 @@ test("after a new start the last turns are on the screen, silent", async () => {
   assert.equal(second.mouth.played.length, 0);
 });
 
+test("half an hour later the app opens empty", async () => {
+  const first = await world();
+  await first.hold();
+  await first.link.update("t1", { heard: "x", ...answer("One.") });
+  first.clock.time += 31 * 60_000;
+  const second = await world({ storage: first.storage, outbox: first.outbox, clock: first.clock, link: first.link });
+  assert.equal(second.talk.list.all().length, 0);
+});
+
 test("a talk has one name until half an hour has passed", async () => {
   const { keep, clock } = await world();
   const name = keep.session();

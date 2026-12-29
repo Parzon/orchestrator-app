@@ -17,7 +17,7 @@ The app is ears, mouth and face. It decides when somebody speaks and when they h
 
 ```mermaid
 flowchart LR
-  subgraph device [iPhone, tablet, Mac]
+  subgraph device [iPhone, Mac]
     page["The page (JavaScript, no framework)"]
     worker["Service worker: opens the app without a connection"]
     small[("localStorage: settings, name of the talk, last turns")]
@@ -83,7 +83,7 @@ flowchart TD
 | `screen/markdown.js` | The Markdown of agents as elements, never as HTML | document is given |
 | `screen/globe.js` | The globe | no |
 | `screen/shaders.js` | Its programs for the graphics chip | text |
-| `screen/room.js` | Screen on, dark hours, nothing burns in | clock is given |
+| `screen/awake.js` | The screen stays on while hands-free runs | no |
 
 | Python module | One job | Needs |
 |---|---|---|
@@ -115,5 +115,5 @@ stateDiagram-v2
 ## Across all levels
 - **State** has one writer each: the exchanges `talk/list.js`, the device's memory `keep.js`, unsent words `outbox.js`, the page `screen/view.js`.
 - **What comes in from outside** is text and stays text: `screen/view.js` and `screen/markdown.js` never write HTML, links lead only to http and https.
-- **The microphone** is open only while the red point is on. It closes when the answer is played, when the app is left, when it is muted, and after three recordings without words.
+- **The microphone** is open only while the red point is on. Only a touch opens it; in hands-free it opens again after each answer until a touch, thirty seconds of silence, three recordings without words, or leaving the app ends that.
 - **When the power goes**, or iOS closes the app: words that were not delivered are in IndexedDB with their key and go out at the next start; words older than two minutes wait for a tap.

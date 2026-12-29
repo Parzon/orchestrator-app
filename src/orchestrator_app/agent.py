@@ -38,18 +38,18 @@ HELPS = (
     ),
     _help(
         "wake word locked hey always background screen off",
-        "I cannot listen while the phone is locked or shows another app. A tablet that stands in the room can.",
-        "An iPhone takes the microphone away from a web app that is not on the screen. Room mode on a device that stays "
-        "on is the way to talk without touching.",
+        "I cannot listen while the phone is locked or shows another app. A device in the room with a wake word can.",
+        "An iPhone takes the microphone away from a web app that is not on the screen.",
     ),
     _help(
-        "room tablet stand kitchen night dim dark mode",
-        "On the tablet, tap Room. The screen stays on, I listen all the time, and at night it is dark.",
-        "Tap the screen once and **Leave room mode** appears. A tap on **Microphone open** switches the microphone off.",
+        "hands free continuously conversation silence",
+        "Switch on Hands-free in the settings. Then a tap on the globe begins a conversation, and it ends after "
+        "thirty seconds of silence.",
+        "The settings are behind the button with the two sliders. A tap while I listen ends it at once.",
     ),
     _help(
         "microphone allow permission mute hear listening listen",
-        "The red point at the top says that the microphone is open. If it is not allowed, allow it for this page.",
+        "The red point at the top says that the microphone is open. Only a tap opens it.",
         "In Safari: Page Menu, **Website Settings**, Microphone, **Allow**. The app on the Home Screen asks after "
         "each new start; that is how iPhones do it.",
     ),
@@ -66,7 +66,7 @@ HELPS = (
 )
 OTHERWISE = Help(
     frozenset(),
-    "Ask me how to put me on the Home Screen, how to start me with one button, or how room mode works.",
+    "Ask me how to put me on the Home Screen, how to start me with one button, or how hands-free works.",
     "",
 )
 

@@ -4,8 +4,6 @@ import { faceOf } from "../talk/face.js";
 import { isSettled } from "../talk/entries.js";
 import { markdown } from "./markdown.js";
 
-const ROOM_KEEPS_MS = 3 * 60_000;            // then the clock comes back
-
 const $ = (id) => document.getElementById(id);
 
 function make(name, className, ...children) {
@@ -22,7 +20,14 @@ const say = (element, text) => { if (element.textContent !== text) element.textC
 
 export class View {
   constructor(talk, globe) {
-    Object.assign(this, { talk, globe, drawn: new Map(), askedAt: 0 });
+    Object.assign(this, { talk, globe, drawn: new Map(), atEnd: true });
+    this.keepNewestInSight($("talk"));
+  }
+
+  /** A question, a second line of typing or the keyboard takes height from the conversation: its end stays visible. */
+  keepNewestInSight(scroller) {
+    scroller.addEventListener("scroll", () => { this.atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60; }, { passive: true });
+    new ResizeObserver(() => { if (this.atEnd) scroller.scrollTop = scroller.scrollHeight; }).observe(scroller);
   }
 
   render() {
@@ -30,17 +35,17 @@ export class View {
     const entries = talk.list.all();
     const entry = this.entryOfInterest(entries);
     const face = faceOf({
-      mic: talk.mic, take: talk.take, muted: talk.muted, rested: talk.rested, free: talk.free, online: talk.online, wrong: talk.messenger.wrong,
+      mic: talk.mic, take: talk.take, free: talk.free, running: talk.running, online: talk.online, wrong: talk.messenger.wrong,
       blocked: talk.blocked, hint: talk.hint, speaking: talk.speaker.isSpeaking, entry,
     });
     document.body.dataset.look = face.look;
     this.globe.setLook(face.look);
     this.globe.setAgents(entries.flatMap((one) => (isSettled(one) ? [] : one.steps.filter((step) => step.state === "working").map((step) => `${one.key}/${step.agent}`))));
-    say($("line"), face.line);
+    say($("line"), entry?.state === "working" && face.look === "thinking" ? "Working" : face.line);       // on what, the conversation says
     this.renderMic(face);
     this.renderQuestion(entries);
     this.renderEntries(entries);
-    this.renderSettings(entries);
+    this.renderSettings();
   }
 
   /** The exchange the line under the globe is about: the last one that is not finished. */
@@ -49,23 +54,16 @@ export class View {
   }
 
   renderMic(face) {
-    const { talk } = this;
-    const open = talk.ears.isOpen;
-    const mic = $("mic");
-    mic.classList.toggle("open", open);
-    say(mic.lastElementChild, open ? "Microphone open" : talk.free && !talk.muted && talk.speaker.isSpeaking ? "Microphone off while speaking" : "Microphone off");
-    mic.disabled = !talk.free && !open;
-    mic.ariaLabel = open ? "Microphone open. Turn it off" : "Microphone off. Turn it on";
-    $("globe").firstElementChild.textContent = talk.take ? "Send" : face.look === "speaking" ? "Interrupt" : "Talk";
+    $("mic").classList.toggle("open", this.talk.ears.isOpen);
+    $("globe").firstElementChild.textContent = this.talk.take ? "Send" : face.look === "speaking" ? "Interrupt" : "Talk";
   }
 
   renderQuestion(entries) {
     const asking = this.asking = entries.findLast((entry) => entry.state === "confirm" && entry.confirm) ?? entries.findLast((entry) => entry.delivery === "asks") ?? null;
     const box = $("question");
     const name = asking ? `${asking.key}/${asking.confirm?.id ?? "send"}` : "";
-    if (box.dataset.name !== name) { box.dataset.name = name; this.askedAt = performance.now(); }
+    if (box.dataset.name !== name) box.dataset.name = name;
     box.hidden = !asking;
-    document.body.classList.toggle("asking", Boolean(asking));
     if (!asking) return;
     const isSpeech = asking.delivery === "asks";
     say($("question-text"), isSpeech ? (asking.typed ? `“${asking.typed}”` : `${Math.max(1, Math.round((asking.samples?.length ?? 0) / 16000))} seconds of speech`) : asking.confirm.text);
@@ -77,18 +75,22 @@ export class View {
   renderEntries(entries) {
     const box = $("entries");
     const scroller = $("talk");
-    const isOver = (entry) => this.talk.settings.room && isSettled(entry) && !this.talk.speaker.isSpeaking && this.talk.clock.now() - entry.at > ROOM_KEEPS_MS;
-    const shown = entries.filter((entry) => (entry.heard || entry.text || entry.steps.length || entry.problem || entry.show) && !isOver(entry));
-    const wasAtEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+    const shown = entries.filter((entry) => entry.heard || entry.text || entry.steps.length || entry.problem || entry.show);
     const more = shown.length > this.drawn.size;
-    document.body.classList.toggle("empty", !shown.length && !this.asking);
+    document.body.classList.toggle("empty", !shown.length && !this.asking && document.activeElement !== $("text"));
     for (const [key, { item }] of this.drawn) if (!shown.some((entry) => entry.key === key)) { item.remove(); this.drawn.delete(key); }
     for (const entry of shown) this.renderEntry(box, entry);
     box.ariaLive = this.talk.settings.voice ? "off" : "polite";
-    if (wasAtEnd || more) scroller.scrollTop = scroller.scrollHeight;
+    if (this.atEnd || more) this.showNewest(scroller, box.lastElementChild);
     const spoken = scroller.querySelector(".now");
     if (spoken && spoken.textContent !== this.spoken) this.bringIntoView(scroller, spoken);
     this.spoken = spoken?.textContent;
+  }
+
+  /** The newest stands just above the button. Of a long answer the beginning is seen first. */
+  showNewest(scroller, newest) {
+    if (!newest) return;
+    scroller.scrollTop = newest.offsetHeight > scroller.clientHeight - 30 ? newest.offsetTop - 24 : scroller.scrollHeight;
   }
 
   /** The sentence that is heard is the one to be seen. */
@@ -107,7 +109,9 @@ export class View {
     if (!drawn) { drawn = { item: make("li") }; box.append(drawn.item); this.drawn.set(entry.key, drawn); }
     if (drawn.text !== undefined && drawn.text !== entry.text) this.globe.pulse();
     Object.assign(drawn, { signature, text: entry.text });
+    const isOpen = drawn.item.querySelector(".show")?.open ?? false;
     drawn.item.replaceChildren(...this.parts(entry, now));
+    if (isOpen) drawn.item.querySelector(".show")?.setAttribute("open", "");
   }
 
   parts(entry, now) {
@@ -116,7 +120,7 @@ export class View {
     const steps = entry.steps.filter((step) => step.agent !== "voice" && !(isSettled(entry) && ["done", "stopped"].includes(step.state)));
     if (steps.length) parts.push(make("ul", "steps", ...steps.map((step) => make("li", step.state, make("i"), make("span", "", make("b", "", step.name), ` ${activity(step)}`)))));
     if (entry.text) parts.push(make("p", "said", ...sentences(entry, now)));
-    if (entry.show) parts.push(make("div", "show", ...markdown(document, entry.show)));
+    if (entry.show) parts.push(folded(markdown(document, entry.show)));
     if (entry.problem || entry.notice) parts.push(make("p", "note", entry.notice ?? entry.problem));
     if (entry.state === "stopped" && !entry.text) parts.push(make("p", "quiet", "Stopped"));
     const acts = [];
@@ -126,15 +130,11 @@ export class View {
     return parts;
   }
 
-  renderSettings(entries) {
+  renderSettings() {
     const { settings } = this.talk;
-    for (const one of document.querySelectorAll("#mode button")) { one.ariaChecked = String(one.dataset.mode === settings.mode); one.tabIndex = one.dataset.mode === settings.mode ? 0 : -1; }
     $("voice").ariaPressed = String(settings.voice);
+    $("free").checked = settings.free;
     $("interrupt").checked = settings.interrupt;
-    if (document.activeElement !== $("dim-from")) $("dim-from").value = settings.dimFrom;
-    if (document.activeElement !== $("dim-to")) $("dim-to").value = settings.dimTo;
-    document.body.classList.toggle("room", settings.room);
-    document.body.classList.toggle("busy", Boolean(this.talk.take || this.talk.speaker.isSpeaking || this.entryOfInterest(entries)));
   }
 
   /** The part that changes with every picture: level of the microphone, and the scale round the globe. */
@@ -144,7 +144,7 @@ export class View {
     if (ears.isOpen && ears.level !== undefined) $("mic").style.setProperty("--level", Math.min(1, ears.level * 9).toFixed(2));
     let progress = null;
     if (speaker.current) progress = spokenShare(talk.list.get(speaker.current.key), speaker.current, speaker.current.over ? speaker.current.seconds : mouth.seconds);
-    else if (take && (take.by === "free" || take.by === "question") && ears.listener?.pausePassed > 0.12) progress = 1 - ears.listener.pausePassed;
+    else if (take?.by === "free" && ears.listener?.pausePassed > 0.12) progress = 1 - ears.listener.pausePassed;
     this.globe.setProgress(progress);
   }
 
@@ -152,10 +152,17 @@ export class View {
   place() {
     const box = $("globe").getBoundingClientRect();
     if (!box.width) return;
-    const words = $("talk").getBoundingClientRect();
-    const middle = box.left + box.width / 2;
-    this.globe.place(middle, box.top + box.height / 2, box.width * 0.43, words.left > middle ? words.left - middle : Infinity);
+    const isLarge = document.body.classList.contains("empty");
+    this.globe.place(box.left + box.width / 2, box.top + box.height / 2, box.width * (isLarge ? 0.43 : 0.34), isLarge ? Infinity : box.width / 2);
   }
+}
+
+/** What is meant for the eye, behind one line that says what it is. */
+function folded(blocks) {
+  const count = (name) => blocks.reduce((sum, block) => sum + block.querySelectorAll(name).length, 0);
+  const [rows, points] = [count("tr") - count("table"), count("li")];
+  const title = rows > 0 ? `Table, ${rows} ${rows === 1 ? "row" : "rows"}` : points > 1 ? `List, ${points} points` : "Details";
+  return make("details", "show", make("summary", "", title), make("div", "", ...blocks));
 }
 
 const WORDS = { waiting: "waits", done: "done", confirm: "asks you", failed: "did not manage it", stopped: "stopped", lost: "was cut off", unknown: "may not have been asked" };

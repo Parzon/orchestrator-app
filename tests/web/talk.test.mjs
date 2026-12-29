@@ -566,6 +566,7 @@ test("the microphone line never lies", () => {
   for (const change of [{}, { running: false }, { mic: "refused" }, { mic: "opening" }, { speaking: true }]) assert.doesNotMatch(faceOf({ ...state, ...change }).line, /Listening/, JSON.stringify(change));
   assert.match(faceOf({ ...state, mic: "refused" }).line, /not allowed/);
   assert.equal(faceOf({ ...state, take: { by: "hold" }, mic: "opening" }).look, "ready", "not yet hearing");
+  assert.equal(faceOf({ ...state, speaking: true, held: { n: 0 } }).line, "Making out the words", "it is silent, so it does not say that it speaks");
   assert.equal(faceOf({ ...state, entry: { delivery: "arrived", state: "confirm", confirm: { tap: true } } }).look, "needs");
 });
 

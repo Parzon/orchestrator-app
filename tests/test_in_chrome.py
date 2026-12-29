@@ -258,7 +258,7 @@ def test_he_speaks_over_the_answer(start, pretend):
     chrome.tap("#globe")
     chrome.until(f"{TALK}.held", 30)
     assert chrome.run("document.getElementById('player').paused") is True
-    assert "Listening to you" in chrome.run("document.getElementById('line').innerText")
+    assert chrome.run("document.getElementById('line').innerText") == "Making out the words"
     chrome.until(f"{TALK}.list.all().length === 2 && {TALK}.list.all()[0].saidTo !== null", 20)
     sound, query = pretend.received.speech[1]
     spoken = len(speech("interrupt")) / RATE

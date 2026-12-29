@@ -11,9 +11,10 @@ const NO_MIC = {
 export const NO_LINK = { network: "This device has no network", tailscale: "Turn on Tailscale", server: "The server cannot be reached", login: "Tap to log in again", service: "The server is there, but the orchestrator does not answer" };
 
 /** { look: "ready" | "hearing" | "thinking" | "speaking" | "needs" | "off", line, detail } */
-export function faceOf({ mic, take, free, running, online, wrong, blocked, hint, speaking, entry, captain = "" }) {
+export function faceOf({ mic, take, free, running, online, wrong, blocked, hint, speaking, held, entry, captain = "" }) {
   if (take?.ending) return { look: "thinking", line: "Sending" };
   if (take) return mic === "open" ? { look: "hearing", line: hearing(take) } : { look: "ready", line: "Opening the microphone" };
+  if (held) return { look: "thinking", line: "Making out the words" };
   if (speaking) return { look: "speaking", line: "Tap to interrupt" };
   if (blocked) return { look: "needs", line: "Tap to hear the answer" };
   const going = entry && ofEntry(entry, online ? null : NO_LINK[wrong], captain);

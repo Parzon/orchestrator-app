@@ -15,6 +15,7 @@ const EMPTY_IN_A_ROW = 3;               // recordings without words, then hands-
 const NOBODY_SPEAKS_MS = 9000;          // after a tap, or after a question of ours
 const FORGOTTEN_MS = 6000;              // of silence after words, when the second tap does not come
 const SOFT = 0.35;
+const MEANT_MS = 600;                   // held at least so long: that was meant to be a sentence
 
 export class Talk {
   constructor({ ears, mouth, link, outbox, clock, keep, device, changed, newKey }) {
@@ -27,6 +28,7 @@ export class Talk {
     this.rested = false;                // hands-free has ended by itself
     this.visible = true;
     this.empties = 0;
+    this.hint = null;                   // one line about the last touch, until the next one
     this.blocked = false;               // the browser wants a touch before it plays
     this.list = new EntryList(() => this.changed());
     this.messenger = new Messenger({ list: this.list, link, outbox, clock, keep, device, on: {
@@ -111,6 +113,7 @@ export class Talk {
   async press() {
     if (this.take) return;
     this.muted = false;
+    this.hint = null;
     this.wakeUp();
     this.speaker.quiet();
     const take = this.begin("hold");
@@ -143,7 +146,10 @@ export class Talk {
     const samples = take.heard ? this.ears.listener.finish() : null;
     this.take = null;
     this.afterTake();
-    if (samples) void this.said(samples, take); else void this.speaker.go();
+    if (samples) void this.said(samples, take); else {
+      if (this.clock.now() - take.at > MEANT_MS && this.visible) this.hint = take.heard ? "Nothing came from the microphone. Please say it again" : "The microphone was not open yet. Please say it again";
+      void this.speaker.go();
+    }
     this.changed();
   }
 

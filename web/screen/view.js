@@ -31,7 +31,7 @@ export class View {
     const entry = this.entryOfInterest(entries);
     const face = faceOf({
       mic: talk.mic, take: talk.take, muted: talk.muted, rested: talk.rested, free: talk.free, online: talk.online, wrong: talk.messenger.wrong,
-      blocked: talk.blocked, speaking: talk.speaker.isSpeaking, entry,
+      blocked: talk.blocked, hint: talk.hint, speaking: talk.speaker.isSpeaking, entry,
     });
     document.body.dataset.look = face.look;
     this.globe.setLook(face.look);

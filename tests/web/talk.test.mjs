@@ -44,6 +44,19 @@ test("the words are done long before their sounds: they are still played", async
   }
 });
 
+test("a long hold without any sound is not passed over in silence", async () => {
+  const { talk, ears, hold, link, clock } = await world();
+  ears.listener.nothing = true;
+  await hold();
+  assert.equal(link.named("hear").length, 0);
+  assert.match(talk.hint, /Nothing came from the microphone/);
+  await talk.press();
+  assert.equal(talk.hint, null);
+  clock.time += 100;
+  talk.release();
+  assert.equal(talk.hint, null, "a short touch by accident is");
+});
+
 test("the first sound is asked for before it exists, and once", async () => {
   const { hold, link, mouth } = await world();
   await hold();

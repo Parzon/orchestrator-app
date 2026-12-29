@@ -11,7 +11,7 @@ const NO_MIC = {
 const NO_LINK = { network: "This device has no network", tailscale: "Turn on Tailscale", service: "The server is there, but the orchestrator does not answer" };
 
 /** { look: "ready" | "hearing" | "thinking" | "speaking" | "needs" | "off", line, detail } */
-export function faceOf({ mic, take, muted, rested, free, online, wrong, blocked, speaking, entry }) {
+export function faceOf({ mic, take, muted, rested, free, online, wrong, blocked, hint, speaking, entry }) {
   if (take) return mic === "open" ? { look: "hearing", line: hearing(take) } : { look: "ready", line: "Opening the microphone" };
   if (speaking) return { look: "speaking", line: "Tap to interrupt" };
   if (blocked) return { look: "needs", line: "Tap to hear the answer" };
@@ -21,6 +21,7 @@ export function faceOf({ mic, take, muted, rested, free, online, wrong, blocked,
   if (NO_MIC[mic]) return { look: mic === "untouched" ? "ready" : "needs", line: NO_MIC[mic] };
   if (free && muted) return { look: "off", line: "Microphone off. Tap to talk" };
   if (free && rested) return { look: "off", line: "Tap to go on" };
+  if (hint) return { look: "needs", line: hint };
   if (mic === "opening") return { look: "ready", line: "Opening the microphone" };
   if (mic === "open") return { look: "ready", line: "Listening" };
   return { look: "ready", line: free ? "Tap to start" : "Hold to talk, or tap" };

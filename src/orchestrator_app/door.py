@@ -79,7 +79,10 @@ class _Handler(BaseHTTPRequestHandler):
     def _answer(self, how: Any) -> None:
         time.sleep(self.server.delay_seconds)
         try:
-            if self.headers.get("Host") not in (f"127.0.0.1:{self.server.port}", f"localhost:{self.server.port}"):
+            if self.headers.get("Host") not in (
+                f"127.0.0.1:{self.server.port}",
+                f"localhost:{self.server.port}",
+            ):
                 raise RefusedError(403, "this host name is not allowed")
             how(urlsplit(self.path))
         except RefusedError as error:

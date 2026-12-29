@@ -192,7 +192,10 @@ class Pretend:
     def _play(self, turn: dict[str, Any], part: dict[str, Any]) -> None:
         self._parts[turn["id"]] = part
         self._sleep(0.3)
-        steps = [{"agent": s["agent"], "name": s["name"], "activity": s["activity"], "state": "working"} for s in part["steps"]]
+        steps = [
+            {"agent": s["agent"], "name": s["name"], "activity": s["activity"], "state": "working"}
+            for s in part["steps"]
+        ]
         if "result" in part:
             work = self._begin(kind="work", state="working", heard=turn["heard"], steps=steps)
             self._in_background(lambda: self._work(work, part))
@@ -217,7 +220,12 @@ class Pretend:
         if at_the_end["state"] == "done":  # as the real one: the words are there before their sounds
             self._change(turn, text=" ".join(sentences), **at_the_end)
         for text in sentences:
-            sound = {"n": len(turn["sounds"]), "seconds": self._script["sounds"][text]["seconds"], "text": text, "kind": "answer"}
+            sound = {
+                "n": len(turn["sounds"]),
+                "seconds": self._script["sounds"][text]["seconds"],
+                "text": text,
+                "kind": "answer",
+            }
             so_far = turn["text"] if turn["state"] == "done" else f"{turn['text']} {text}".strip()
             self._change(turn, text=so_far, sounds=[*turn["sounds"], sound])
             self._sleep(0.3)

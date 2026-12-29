@@ -17,7 +17,14 @@ from orchestrator_app.door import Door
 from orchestrator_app.pretend import Pretend
 
 WEB = Path(__file__).parents[1] / "web"
-PROGRAM = next((path for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser") if (path := shutil.which(name))), None)
+PROGRAM = next(
+    (
+        path
+        for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+        if (path := shutil.which(name))
+    ),
+    None,
+)
 if PROGRAM is None and not os.environ.get("CI"):
     pytest.skip("Chrome is not here, so the app was NOT tried in a browser", allow_module_level=True)
 
@@ -48,11 +55,20 @@ def door(pretend: Pretend) -> Iterator[Door]:
 def start(door: Door, tmp_path: Path) -> Iterator:
     browsers: list[Chrome] = []
 
-    def begin(*parts: str | float, query: str = "", noise_db: float | None = None, before: str = "", allow: bool = True, size=(393, 852)) -> Chrome:
+    def begin(
+        *parts: str | float,
+        query: str = "",
+        noise_db: float | None = None,
+        before: str = "",
+        allow: bool = True,
+        size=(393, 852),
+    ) -> Chrome:
         microphone = recording(tmp_path / "microphone.wav", *(parts or (30.0,)), noise_db=noise_db)
         chrome = Chrome(PROGRAM or "google-chrome", microphone, allow)
         browsers.append(chrome)
-        chrome.screen(*size, scale=1, mobile=size[0] < 1300)  # few pixels: the globe is drawn without a graphics card
+        chrome.screen(
+            *size, scale=1, mobile=size[0] < 1300
+        )  # few pixels: the globe is drawn without a graphics card
         if before:
             chrome.call("Page.addScriptToEvaluateOnNewDocument", source=before)
         chrome.open(f"http://127.0.0.1:{door.port}/{query}")
@@ -63,7 +79,11 @@ def start(door: Door, tmp_path: Path) -> Iterator:
         problems, asked = chrome.problems, getattr(chrome, "requests", [])
         chrome.close()
         assert problems == []
-        assert [url for url in asked if not url.startswith((f"http://127.0.0.1:{door.port}/", "blob:", "data:", "about:", "chrome"))] == []
+        assert [
+            url
+            for url in asked
+            if not url.startswith((f"http://127.0.0.1:{door.port}/", "blob:", "data:", "about:", "chrome"))
+        ] == []
 
 
 def played_twice(pretend: Pretend) -> bool:
@@ -71,7 +91,12 @@ def played_twice(pretend: Pretend) -> bool:
     end = time.monotonic() + 8
     while len(pretend.received.played) < 4 and time.monotonic() < end:
         time.sleep(0.02)
-    assert [(n, event) for _, n, event in pretend.received.played] == [(0, "started"), (0, "ended"), (1, "started"), (1, "ended")]
+    assert [(n, event) for _, n, event in pretend.received.played] == [
+        (0, "started"),
+        (0, "ended"),
+        (1, "started"),
+        (1, "ended"),
+    ]
     return True
 
 
@@ -226,7 +251,9 @@ def test_words_survive_a_closed_app_without_a_server(start, door, pretend):
     chrome.until(f"{LAST}?.delivery === 'kept' && !{TALK}.online")
     assert "Your words are kept" in chrome.run("document.getElementById('line').innerText")
     chrome.call("Page.reload")
-    chrome.until("globalThis.orchestratorApp && document.readyState === 'complete'", 30)  # it opens without a server
+    chrome.until(
+        "globalThis.orchestratorApp && document.readyState === 'complete'", 30
+    )  # it opens without a server
     chrome.until(f"{LAST}?.delivery === 'kept'")
     again = serve(pretend, door.port)
     chrome.until(f"{LAST}.heard", 30)
@@ -264,9 +291,13 @@ def test_room_mode_listens_shows_it_and_can_be_silenced(start):
 def test_the_microphone_closes_when_the_app_is_left(start):
     chrome = start(60.0, query="?mode=free")
     chrome.until(f"{TALK}.ears.isOpen")
-    chrome.run("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
+    chrome.run(
+        "Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))"
+    )
     assert chrome.run(f"{TALK}.ears.isOpen") is False
-    chrome.run("Object.defineProperty(document, 'visibilityState', { value: 'visible' }); document.dispatchEvent(new Event('visibilitychange'))")
+    chrome.run(
+        "Object.defineProperty(document, 'visibilityState', { value: 'visible' }); document.dispatchEvent(new Event('visibilitychange'))"
+    )
     chrome.until(f"{TALK}.ears.isOpen")
 
 
@@ -285,7 +316,9 @@ CHECK_SCREEN = """(() => {
 })()"""
 
 
-@pytest.mark.parametrize("size", [(320, 568), (375, 667), (440, 956), (852, 393), (834, 1194), (1194, 834), (1440, 900)])
+@pytest.mark.parametrize(
+    "size", [(320, 568), (375, 667), (440, 956), (852, 393), (834, 1194), (1194, 834), (1440, 900)]
+)
 def test_everything_fits_and_can_be_touched(start, size):
     chrome = start(30.0, size=size)
     assert chrome.run(CHECK_SCREEN) == []
@@ -300,7 +333,9 @@ def test_everything_fits_and_can_be_touched(start, size):
 
 def test_with_reduced_motion_the_globe_stands_still(start):
     chrome = start(30.0)
-    chrome.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+    chrome.call(
+        "Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}]
+    )
     chrome.run(f"{TALK}.settings.voice = false; {TALK}.type('Compare heat pumps')")
     time.sleep(0.4)
     turn = chrome.run("orchestratorApp.globe.values.turn + orchestratorApp.globe.values.shear")

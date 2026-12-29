@@ -13,7 +13,13 @@ ROOT = Path(__file__).parents[1]
 
 
 def ask(text: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-m", "orchestrator_app", "agent"], input=text, capture_output=True, text=True, cwd=ROOT)
+    return subprocess.run(
+        [sys.executable, "-m", "orchestrator_app", "agent"],
+        input=text,
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
 
 
 def test_running_without_arguments_shows_the_help(capsys):
@@ -38,7 +44,11 @@ def test_the_agent_answers_questions_about_the_app(request_, word):
 
 
 def test_the_agent_protocol():
-    done = ask(json.dumps({"request": "how do I put you on my home screen", "said": "", "context": "", "confirmed": None}))
+    done = ask(
+        json.dumps(
+            {"request": "how do I put you on my home screen", "said": "", "context": "", "confirmed": None}
+        )
+    )
     assert done.returncode == 0
     lines = [json.loads(line) for line in done.stdout.splitlines()]
     assert set(lines[-1]) == {"reply", "show"}

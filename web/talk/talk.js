@@ -143,7 +143,8 @@ export class Talk {
     const samples = take.heard ? this.ears.listener.finish() : null;
     this.take = null;
     this.afterTake();
-    if (samples) void this.said(samples, take); else this.changed();
+    if (samples) void this.said(samples, take); else void this.speaker.go();
+    this.changed();
   }
 
   /** Forget what was said. */
@@ -154,6 +155,7 @@ export class Talk {
     this.ears.listener?.rest();
     if (take.over) this.mouth.resume();
     this.afterTake();
+    void this.speaker.go();
     this.changed();
   }
 

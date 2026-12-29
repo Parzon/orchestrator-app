@@ -284,6 +284,24 @@ test("a result that another device has claimed is shown, not read", async () => 
   assert.equal(made.talk.list.last.text, "Ready.");
 });
 
+test("a result arrives while the owner presses the globe: the microphone stays open and the result waits", async () => {
+  const made = await world();
+  let arrive;
+  const { sound: real } = made.link;
+  made.link.sound = async (...given) => { await new Promise((done) => { arrive = done; }); return real.apply(made.link, given); };
+  made.link.items = [made.link.begin({ kind: "work", news: 1, ...answer("Ready.") })];
+  made.link.wake();
+  await settle();
+  await made.talk.press();
+  arrive();
+  await settle();
+  assert.equal(made.ears.listener.mode, "record");
+  assert.equal(made.mouth.played.length, 0);
+  made.talk.discard();
+  await settle();
+  assert.deepEqual(made.mouth.played, ["t1/0"]);
+});
+
 test("Escape: first the speaking, then the work", async () => {
   const made = await world();
   await made.hold();

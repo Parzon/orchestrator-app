@@ -33,7 +33,7 @@ body > header { display: flex; justify-content: space-between; align-items: cent
 #mic { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 0; font-size: 15px; color: var(--dim); }
 #mic i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid currentColor; }
 #mic.open { color: var(--white); }
-#mic.open i { border-color: #ff4438; background: #ff4438; box-shadow: 0 0 0 calc(var(--level, 0) * 9px) #ff443855; }
+#mic.open i { border-color: #ff4438; background: #ff4438; box-shadow: 0 0 0 calc(var(--level, 0) * 7px) #ff443855; }
 #mic:disabled { cursor: default; }
 nav { display: flex; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; color: var(--soft); border-radius: 50%; }

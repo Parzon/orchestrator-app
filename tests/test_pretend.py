@@ -27,8 +27,15 @@ def door() -> Iterator[Door]:
 
 def call(door: Door, path: str, body: bytes | None = None, **headers: str | None):
     host = f"127.0.0.1:{door.port}"
-    given = {"Origin": f"http://{host}", "X-Orchestrator": "1", "Content-Type": "application/json", **{k.replace("_", "-"): v for k, v in headers.items()}}
-    request = urllib.request.Request(f"http://{host}{path}", body, {k: v for k, v in given.items() if v is not None})
+    given = {
+        "Origin": f"http://{host}",
+        "X-Orchestrator": "1",
+        "Content-Type": "application/json",
+        **{k.replace("_", "-"): v for k, v in headers.items()},
+    }
+    request = urllib.request.Request(
+        f"http://{host}{path}", body, {k: v for k, v in given.items() if v is not None}
+    )
     try:
         with urllib.request.urlopen(request, timeout=10) as answer:
             return answer.status, answer.read()
@@ -46,7 +53,16 @@ def finished(door: Door, turn_id: str) -> dict:
 SAY = json.dumps({"text": "What is on today?", "session": "s", "speak": True}).encode()
 
 
-@pytest.mark.parametrize("headers", [{"Origin": None}, {"Origin": "https://evil.example"}, {"X_Orchestrator": None}, {"Content_Type": "text/plain"}, {"Host": "evil.example"}])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": None},
+        {"Origin": "https://evil.example"},
+        {"X_Orchestrator": None},
+        {"Content_Type": "text/plain"},
+        {"Host": "evil.example"},
+    ],
+)
 def test_strangers_are_refused(door, headers):
     status, _ = call(door, "/api/say", SAY, **headers)
     assert status in (403, 415)
@@ -86,6 +102,15 @@ def test_files_outside_the_app_are_not_served(door):
 
 def test_every_sentence_of_the_script_has_its_sound():
     script = json.loads((WEB / "demo" / "script.json").read_text("utf-8"))
-    said = [text for turn in script["turns"] for text in (*turn["sentences"], *turn.get("yes", []), *turn.get("no", []), *turn.get("result", {}).get("sentences", []))]
+    said = [
+        text
+        for turn in script["turns"]
+        for text in (
+            *turn["sentences"],
+            *turn.get("yes", []),
+            *turn.get("no", []),
+            *turn.get("result", {}).get("sentences", []),
+        )
+    ]
     assert set(said) == set(script["sounds"])
     assert all((WEB / "demo" / "sounds" / sound["file"]).is_file() for sound in script["sounds"].values())

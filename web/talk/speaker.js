@@ -42,6 +42,7 @@ export class Speaker {
     this.floor = entry.key;
     const bytes = await this.bytesOf(entry, sound.n);
     if (!bytes) { this.list.change(entry.key, { aloud: false }); return true; }
+    if (!this.mayStart()) return false;         // fetching takes time: the owner may have begun to speak
     await this.on.starts();
     if (!this.mayStart() || nextSound(this.list.get(entry.key) ?? entry)?.n !== sound.n) return false;
     return this.play(entry.key, sound, bytes);
@@ -63,11 +64,12 @@ export class Speaker {
     return how === "ended";
   }
 
-  /** End the speaking of the entry that has the floor. The work behind it goes on. */
+  /** End the speaking of the entry that has the floor. The work behind it goes on. A result that has not begun yet
+      only waits: nobody has heard it. */
   quiet() {
-    const key = this.current?.key ?? this.floor;
+    const entry = this.list.get(this.current?.key ?? this.floor);
     this.floor = null;
-    if (key) this.list.change(key, { aloud: false });
+    if (entry && (entry.kind === "turn" || entry.playedAny)) this.list.change(entry.key, { aloud: false });
     this.mouth.stop();
   }
 

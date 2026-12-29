@@ -1,7 +1,7 @@
 """The command line. The app itself is the folder web/; these commands are for trying it and for the orchestrator.
 
-    orchestrator-app serve [--port N]     the app with a pretend orchestrator, on 127.0.0.1
-    orchestrator-app agent                answer one question about the app, in the agent protocol
+orchestrator-app serve [--port N]     the app with a pretend orchestrator, on 127.0.0.1
+orchestrator-app agent                answer one question about the app, in the agent protocol
 """
 
 import argparse
@@ -24,7 +24,10 @@ def _serve(port: int) -> int:
     except OSError as error:
         print(f"port {port} cannot be used: {error.strerror}", file=sys.stderr)
         return 1
-    print(f"http://127.0.0.1:{door.port}/  (a pretend orchestrator with invented answers; Ctrl-C ends it)", flush=True)
+    print(
+        f"http://127.0.0.1:{door.port}/  (a pretend orchestrator with invented answers; Ctrl-C ends it)",
+        flush=True,
+    )
     try:
         door.serve_forever()
     except KeyboardInterrupt:
@@ -48,7 +51,9 @@ def _agent() -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse the arguments, run the command, return the exit code."""
-    parser = argparse.ArgumentParser(prog="orchestrator-app", description="Talk to a home orchestrator in a web page")
+    parser = argparse.ArgumentParser(
+        prog="orchestrator-app", description="Talk to a home orchestrator in a web page"
+    )
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command")
     serve = commands.add_parser("serve", help="the app with a pretend orchestrator, to try it")

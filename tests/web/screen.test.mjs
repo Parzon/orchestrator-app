@@ -63,7 +63,7 @@ test("the scale is the spoken part of the whole answer", () => {
 });
 
 test("who speaks first: the last answer, then open questions, then results", () => {
-  const entry = (key, at, values) => ({ ...newEntry(key, at, { by: "hold" }), aloud: true, state: "done", sounds: [{ n: 0 }], ...values });
+  const entry = (key, at, values) => ({ ...newEntry(key, at, { by: "hold" }), aloud: true, heard: "x", state: "done", sounds: [{ n: 0 }], ...values });
   const all = [entry("result", 1, { kind: "work" }), entry("question", 2, { state: "confirm", confirm: {} }), entry("old", 3), entry("new", 4)];
   const order = [];
   while (all.length) { const next = nextToSpeak(all); order.push(next.key); all.splice(all.indexOf(next), 1); }

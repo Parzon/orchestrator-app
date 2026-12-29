@@ -3,7 +3,7 @@
 
 const SESSION_ENDS_MS = 30 * 60_000;                        // after half an hour a new talk begins
 const MOST_TURNS = 20;
-const DEFAULTS = { voice: true, free: false, interrupt: false };
+const DEFAULTS = { voice: true, sounds: true, free: false, interrupt: false };
 
 export class Keep {
   constructor(storage, now, newKey) {

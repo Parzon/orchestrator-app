@@ -46,6 +46,7 @@ There is no build step: what lies in `web/` is what runs. The page asks nobody b
 flowchart TD
   app[app.js] --> controls[controls.js] & view[screen/view.js] & talk[talk/talk.js]
   app --> ears[ear/ears.js] & mouth[mouth.js] & link[link.js] & globe[screen/globe.js]
+  talk --> cues[cue/cues.js] --> tones[cue/tones.js]
   talk --> speaker[talk/speaker.js] & messenger[talk/messenger.js] & list[talk/list.js]
   speaker & messenger & view --> entries[talk/entries.js]
   ears --> listener[ear/listener.js] --> endpoint[ear/endpoint.js] & echo[ear/echo.js]
@@ -64,6 +65,8 @@ flowchart TD
 | `outbox.js` | Words that have not arrived, in IndexedDB | no |
 | `demo.js` | `?demo`: a pretend orchestrator inside the page | no |
 | `sw.js` | Open the app without a connection | no |
+| `cue/tones.js` | The sounds of the app as samples | yes |
+| `cue/cues.js` | Play them with Web Audio; never together with a voice | sound context is given |
 | `ear/ears.js` | Open and close the microphone, notice when it is taken away | no |
 | `ear/worklet.js` | Hand samples from the audio thread to the page | no |
 | `ear/resample.js` | From 48 kHz to 16 kHz | yes |

@@ -7,8 +7,11 @@ import { FRAME } from "./net.js";
 
 const BEFORE = Math.ceil(480 / FRAME_MS);               // frames kept from before the voice was noticed
 const BEFORE_OVER_ANSWER = Math.ceil(1000 / FRAME_MS);  // over an answer, or just after it, it takes longer to be sure
+const BEFORE_PRESS = Math.ceil(320 / FRAME_MS);         // a finger comes down while the first word is already begun
 const AFTER = Math.ceil(260 / FRAME_MS);                // of the silence at the end; the rest only costs time
 const LONGEST = Math.ceil(120_000 / FRAME_MS);
+
+const SHORTEST_MS = 500;                                // no word is shorter, with the moment before and after it
 
 export const levelOf = (samples) => {
   let sum = 0;
@@ -24,23 +27,27 @@ export class Listener {
     this.guard = new EchoGuard();
     this.before = [];
     this.sinceAnswer = Infinity;                        // frames
+    this.surest = this.loudest = 0;                     // of the recording: how likely a voice, how loud
     this.rest();
   }
 
   /** Only measure; keep nothing but the last moment. */
   rest() { this.mode = "rest"; this.take = null; this.endpoint.reset(); }
 
+  /** The microphone is closed: the last moment is not a part of what comes next time. */
+  forget() { this.rest(); this.before = []; }
+
   /** Wait for a voice, and give what it said when it stops. */
   watch() { this.mode = "watch"; this.take = null; this.endpoint.reset(); }
 
   /** Keep everything from now on until `finish`: the owner holds the button. */
-  record() { this.mode = "record"; this.take = [...this.before.slice(-3)]; }
+  record() { this.mode = "record"; this.take = this.before.slice(-BEFORE_PRESS); this.surest = 0; this.loudest = 0; }
 
   /** What has been kept so far, and rest. Null when there is too little to be a word. */
   finish() {
     const { take } = this;
     this.rest();
-    return take && take.length * FRAME_MS >= 300 ? join(take) : null;
+    return take && take.length * FRAME_MS >= SHORTEST_MS ? join(take) : null;
   }
 
   get pausePassed() { return this.mode === "watch" ? this.endpoint.pausePassed : 0; }
@@ -53,6 +60,8 @@ export class Listener {
     const level = levelOf(frame);
     const probability = this.net.hear(frame);
     this.before = [...this.before, frame].slice(-BEFORE_OVER_ANSWER);
+    this.loudest = Math.max(this.loudest, level);
+    if (playing === null) this.surest = Math.max(this.surest, probability);      // our own sounds are no voice
     if (this.mode === "record") return { level, probability, ...this.keepOn(frame) };
     if (this.mode === "rest") return { level, probability, event: null };
     return { level, probability, ...this.watchFrame(frame, probability, level, playing) };

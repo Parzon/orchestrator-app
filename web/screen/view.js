@@ -46,6 +46,7 @@ export class View {
     this.renderQuestion(entries);
     this.renderEntries(entries);
     this.renderSettings();
+    this.renderLastTake();
   }
 
   /** The exchange the line under the globe is about: the last one that is not finished. */
@@ -133,8 +134,15 @@ export class View {
   renderSettings() {
     const { settings } = this.talk;
     $("voice").ariaPressed = String(settings.voice);
+    $("sounds").checked = settings.sounds;
     $("free").checked = settings.free;
     $("interrupt").checked = settings.interrupt;
+  }
+
+  /** For finding out why a word was lost: how long the microphone took, and how much was recorded. */
+  renderLastTake() {
+    const { ears, lastTake } = this.talk;
+    say($("last-take"), lastTake ? `Last recording: ${lastTake.seconds.toFixed(1)} s, the microphone was open after ${((ears.openedMs ?? 0) / 1000).toFixed(1)} s` : "");
   }
 
   /** The part that changes with every picture: level of the microphone, and the scale round the globe. */

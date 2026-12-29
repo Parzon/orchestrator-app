@@ -75,7 +75,8 @@ body.empty #fresh { display: none; }
 #globe { position: absolute; z-index: 1; right: calc(var(--edge) - 10px); bottom: calc(var(--under) - 16px); width: var(--button); height: var(--button); border-radius: 50%; touch-action: none; }
 #line { position: absolute; z-index: 1; left: var(--edge); right: calc(var(--edge) + var(--button)); bottom: calc(var(--under) + 58px); height: 24px; padding-left: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--now); font-size: 14px; line-height: 24px; }
 body.empty #globe { width: var(--large); height: var(--large); left: calc(50% - var(--large) / 2); right: auto; top: calc(46% - var(--large) / 2); bottom: auto; }
-body.empty #line { left: 24px; right: 24px; top: calc(46% + var(--large) * .56); bottom: auto; height: auto; padding: 0; white-space: normal; text-align: center; font-size: 17px; line-height: 1.45; text-wrap: balance; }
+body.empty #line { left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: min(88vw, 420px); top: calc(46% + var(--large) * .57); bottom: auto; height: auto; padding: 14px 34px; white-space: normal; text-align: center; font-size: 17px; line-height: 1.45; text-wrap: balance;
+  background: radial-gradient(closest-side, #05080af2 62%, transparent); }                 /* the waves stay out of the words */
 .plain #globe { border: 1.5px solid var(--now); background: radial-gradient(circle, color-mix(in srgb, var(--now) 30%, transparent), transparent 70%); }
 
 /* ---- bottom: a question that waits, and the text field ---- */

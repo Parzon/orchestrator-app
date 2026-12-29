@@ -13,6 +13,7 @@ export class Clock {
   after(ms, act) { this.timers.push({ at: this.time + ms, act }); }
   sleep(ms) { return new Promise((done) => this.after(ms, done)); }
   async pass(ms) {
+    await settle();
     const end = this.time + ms;
     for (;;) {
       this.timers.sort((a, b) => a.at - b.at);
@@ -32,13 +33,23 @@ class Ears {
     this.isOpen = false;
     this.opened = 0;
     this.listener = {
-      mode: "rest", guard: { forgotten: 0, forget() { this.forgotten += 1; } },
+      mode: "rest", surest: 0.9, loudest: 0.1, net: { isExact: true }, guard: { forgotten: 0, forget() { this.forgotten += 1; } },
       watch() { this.mode = "watch"; }, rest() { this.mode = "rest"; }, record() { this.mode = "record"; },
-      finish() { this.mode = "rest"; return this.nothing ? null : new Float32Array(16000); },
+      finish() { this.mode = "rest"; return this.nothing ? null : new Float32Array(32000); },
     };
   }
   async open() { if (this.error) throw this.error; if (this.slow) await this.slow; this.isOpen = true; this.opened += 1; }
   close() { this.isOpen = false; this.listener.mode = "rest"; }
+}
+
+/** Writes down what would sound, with the voice in the same list. */
+class FakeCues {
+  constructor(world) { this.world = world; this.played = []; this.working = false; }
+  async play(name) { this.played.push(name); }
+  async startWorking() { this.working = true; this.played.push("working"); if (this.world.mouth.current) this.world.together = true; }
+  stopWorking() { this.working = false; }
+  async silence() { this.stopWorking(); }
+  forget() { this.stopWorking(); }
 }
 
 class Mouth {
@@ -46,6 +57,7 @@ class Mouth {
   get isPlaying() { return Boolean(this.current) && !this.held; }
   play(bytes) {
     if (this.block) return Promise.resolve("blocked");
+    this.world.together ||= this.world.cues.working;
     this.world.microphoneWhilePlaying ||= this.world.ears.isOpen;
     this.played.push(bytes);
     this.held = false;
@@ -113,18 +125,19 @@ class Shelf extends Outbox {
 export async function world({ settings = {}, storage = new Storage(), outbox = new Shelf(), link = new FakeLink(), clock = new Clock() } = {}) {
   const made = { clock, link, outbox, storage, ears: new Ears() };
   made.mouth = new Mouth(made);
+  made.cues = new FakeCues(made);
   let number = 0;
   const newKey = () => `k${clock.now()}-${number += 1}`;
   const keep = new Keep(storage, () => clock.now(), newKey);
   keep.saveSettings({ ...keep.settings(), ...settings });
   made.keep = keep;
-  made.talk = new Talk({ ears: made.ears, mouth: made.mouth, link, outbox, clock, keep, device: "test", changed() {}, newKey });
+  made.talk = new Talk({ ears: made.ears, mouth: made.mouth, cues: made.cues, link, outbox, clock, keep, device: "test", changed() {}, newKey });
   await made.talk.start();
   await settle();
   made.frames = async (values, count = 1) => { for (let i = 0; i < count; i += 1) { clock.time += 32; made.talk.heard({ probability: 0, event: null, ...values }); } await settle(); };
   made.speak = async (event = "end") => { await made.frames({ event: "begin" }); await made.frames({ probability: 0.9 }, 10); await made.frames({ event, samples: new Float32Array(16000) }); };
   made.begin = async () => { void made.talk.press(); made.talk.keepOn(); await settle(); };           // a tap
-  made.hold = async () => { await made.talk.press(); clock.time += 1500; made.talk.release(); await settle(); };
+  made.hold = async () => { await made.talk.press(); clock.time += 1500; made.talk.release(); await clock.pass(300); };
   return made;
 }
 

@@ -18,25 +18,34 @@ const NOBODY_SPEAKS_MS = 9000;          // after a tap
 const SILENCE_ENDS_MS = 30_000;         // hands-free
 const FORGOTTEN_MS = 6000;              // of silence after words, when the second tap does not come
 const SOFT = 0.35;
+const AFTER_LIFTING_MS = 300;           // the last syllable is often still spoken when the finger lifts
+const SURELY_NOTHING = 0.15;            // no moment of the recording was more likely a voice than this
+const JUDGED_FROM_SAMPLES = 24_000;     // 1.5 s: a quick "yes" under our own first sound is not judged here but sent
+const SILENT = 0.0005;                  // the microphone gave nothing at all
+const WORKING_SOUND_MS = 1200;          // most answers come sooner: then no sound at all
 const MEANT_MS = 600;                   // held at least so long: that was meant to be a sentence
 
 export class Talk {
-  constructor({ ears, mouth, link, outbox, clock, keep, device, changed, newKey }) {
-    Object.assign(this, { ears, mouth, clock, keep, link, newKey });
-    this.changed = changed;
+  constructor({ ears, mouth, cues, link, outbox, clock, keep, device, changed, newKey }) {
+    Object.assign(this, { ears, mouth, cues, clock, keep, link, newKey });
+    this.changed = () => { this.tend(); changed(); };
     this.settings = keep.settings();
     this.mic = "closed";                // closed, opening, open, or why not: refused, missing, broken, untouched
     this.take = null;                   // { by: "hold" | "tap" | "free", at, over }: the owner speaks
     this.running = false;               // hands-free is going on
     this.visible = true;
     this.empties = 0;
+    this.waiting = false;               // for an answer, in silence
+    this.waits = 0;
+    this.sign = null;                   // the sound that says it is the owner's turn, as soon as the ears are open
+    this.lastTake = null;
     this.hint = null;                   // one line about the last touch, until the next one
     this.blocked = false;               // the browser wants a touch before it plays
     this.list = new EntryList(() => this.changed());
     this.messenger = new Messenger({ list: this.list, link, outbox, clock, keep, device, on: {
-      link: () => this.changed(), aloud: () => this.settings.voice, news: (entry, isKnown) => this.newsCame(entry, isKnown), moved: (before, after) => this.moved(before, after) } });
+      link: (online) => this.linkChanged(online), aloud: () => this.settings.voice, news: (entry, isKnown) => this.newsCame(entry, isKnown), moved: (before, after) => this.moved(before, after) } });
     this.speaker = new Speaker({ list: this.list, mouth, link, device, mayStart: () => this.mayAnswer(), on: {
-      starts: () => this.beforeSpeaking(), silent: () => this.afterSpeaking(), blocked: () => { this.blocked = true; this.changed(); } } });
+      starts: (entry) => this.beforeSpeaking(entry), silent: () => this.afterSpeaking(), blocked: () => { this.blocked = true; this.changed(); } } });
   }
 
   get online() { return this.messenger.online; }
@@ -51,6 +60,7 @@ export class Talk {
     this.settings = { ...this.settings, ...settings };
     this.keep.saveSettings(this.settings);
     if (settings.voice === false) this.speaker.quiet();
+    if (settings.sounds === false) this.cues.stopWorking();
     if (!this.free) this.end();
     this.changed();
   }
@@ -84,23 +94,26 @@ export class Talk {
     if (!(await this.openEars())) { this.running = false; return; }
     if (this.take) return;
     this.quietSince = this.clock.now();
-    if (this.mayListen()) this.ears.listener.watch();
-    else this.closeEars();
+    if (!this.mayListen()) { this.closeEars(); return; }
+    this.ears.listener.watch();
+    if (this.sign) void this.cues.play(this.sign);
+    this.sign = null;
   }
 
-  /** The system has taken the microphone: a call, or another app. */
-  earsLost() {
+  /** The system has taken the microphone: a call, or another app. What was said until then is sent. */
+  earsLost(samples) {
     this.mic = "closed";
     const { take } = this;
     this.take = null;
-    if (take?.over) this.mouth.resume();
+    if (take && samples) void this.said(samples, take); else if (take?.over) this.mouth.resume();
     this.changed();
     if (this.running && this.visible) this.clock.after(1000, () => this.listen());
   }
 
-  /** Hands-free is over: the microphone closes and nothing opens it but a touch. */
-  end() {
+  /** Hands-free is over: the microphone closes and nothing opens it but a touch. `byItself`: the owner hears it. */
+  end(byItself = false) {
     if (!this.running) return;
+    if (byItself) void this.cues.play("closed");
     this.running = false;
     if (this.take?.by === "free") { this.take = null; this.mouth.resume(); }
     if (!this.take) this.closeEars();
@@ -118,11 +131,12 @@ export class Talk {
     this.speaker.quiet();
     const take = this.begin("hold");
     take.wasListening = wasListening;
-    if (!(await this.openEars())) { if (this.take === take) this.take = null; this.changed(); return; }
+    if (!(await this.openEars())) { if (this.take === take) this.take = null; void this.cues.play("trouble"); this.changed(); return; }
     if (this.take !== take) { if (!this.running && !this.take) this.closeEars(); return; }
     take.at = this.clock.now();
     take.heard = true;
     this.ears.listener.record();
+    void this.cues.play("listening");                      // after the recording has begun: it means "speak now"
     this.changed();
   }
 
@@ -135,6 +149,7 @@ export class Talk {
     if (take?.by !== "hold") return;
     if (!this.free) { take.by = "tap"; this.changed(); return; }
     this.running = !take.wasListening;
+    this.sign = this.running && !take.heard ? "listening" : null;
     this.discard();
   }
 
@@ -143,18 +158,37 @@ export class Talk {
     return this.take;
   }
 
-  /** Send what was said. */
+  /** The owner is done. The ears stay open a moment longer, then it is sent. */
   finish() {
     const { take } = this;
+    if (!take || take.ending) return;
+    if (!take.heard) { this.finishNow(); return; }
+    take.ending = true;
+    this.changed();
+    this.clock.after(AFTER_LIFTING_MS, () => { if (this.take === take) this.finishNow(); });
+  }
+
+  finishNow() {
+    const { take } = this;
     if (!take) return;
-    const samples = take.heard ? this.ears.listener.finish() : null;
+    const { listener } = this.ears;
+    const samples = take.heard ? listener.finish() : null;
+    const why = this.whyNothing(take, samples, listener);
+    this.lastTake = { seconds: (samples?.length ?? 0) / 16000 };
     this.take = null;
     this.afterTake();
-    if (samples) void this.said(samples, take); else {
-      if (this.clock.now() - take.at > MEANT_MS && this.visible) this.hint = take.heard ? "Nothing came from the microphone. Please say it again" : "The microphone was not open yet. Please say it again";
-      void this.speaker.go();
-    }
+    if (!why) { void this.said(samples, take); return; }
+    if (this.visible && this.clock.now() - take.at > MEANT_MS) { this.hint = why; void this.cues.play("nothing"); }
+    void this.speaker.go();
     this.changed();
+  }
+
+  /** Null when there is something to send, otherwise what the owner should know. Saves a way over a slow link. */
+  whyNothing(take, samples, { surest, loudest, net }) {
+    if (!take.heard) return "The microphone was not open yet. Wait for the sound, then speak";
+    if (!samples) return "That was too short. Hold while you speak";
+    if (loudest < SILENT) return "Nothing came from the microphone. Please say it again";
+    return net.isExact && samples.length > JUDGED_FROM_SAMPLES && surest < SURELY_NOTHING ? "I did not hear any words" : null;
   }
 
   /** Forget what was said. */
@@ -169,10 +203,31 @@ export class Talk {
     this.changed();
   }
 
-  afterTake() { if (this.running) { if (this.ears.isOpen) this.ears.listener.watch(); else void this.listen(); } else this.closeEars(); }
+  afterTake() { if (this.running) void this.listen(); else this.closeEars(); }
 
   /** An answer is still being made: the silence is not the owner's. */
-  get isAwaiting() { return this.list.all().some((entry) => entry.kind === "turn" && entry.by !== "server" && !isSettled(entry)); }
+  get isAwaiting() { return this.list.all().some((entry) => entry.kind === "turn" && entry.by !== "server" && entry.state !== "confirm" && ["sending", "arrived"].includes(entry.delivery) && !isSettled(entry)); }
+
+  /** Called at every change: a soft sound says that something is being worked on, but only when it takes a while, and
+      never together with a voice. The microphone is closed meanwhile, unless this device can do both. */
+  tend() {
+    const waiting = this.visible && this.online && !this.take && !this.blocked && !this.speaker.isSpeaking && this.isAwaiting;
+    if (waiting === this.waiting) return;
+    this.waiting = waiting;
+    this.waits += 1;
+    if (!waiting) { this.cues.stopWorking(); return; }
+    const wait = this.waits;
+    this.clock.after(this.running ? GROW_MS : WORKING_SOUND_MS, () => {
+      if (wait !== this.waits) return;
+      if (!this.settings.interrupt) this.closeEars();
+      void this.cues.startWorking();
+    });
+  }
+
+  linkChanged(online) {
+    if (!online && this.list.all().some((entry) => entry.delivery !== "arrived")) void this.cues.play("trouble");
+    this.changed();
+  }
 
   /** Every 32 ms, from the ears. */
   heard({ probability, event, samples }) {
@@ -187,7 +242,7 @@ export class Talk {
       return;
     }
     if (take?.by === "tap") this.watchTap(take, probability);
-    if (!take && this.running && !this.isAwaiting && this.clock.now() - this.quietSince > SILENCE_ENDS_MS) this.end();
+    if (!take && this.running && !this.isAwaiting && this.clock.now() - this.quietSince > SILENCE_ENDS_MS) this.end(true);
   }
 
   /** After a tap the second one sends. If it is forgotten, silence does. */
@@ -195,10 +250,11 @@ export class Talk {
     take.spoke ||= probability > 0.5;
     take.silentMs = probability < SOFT ? take.silentMs + FRAME_MS : 0;
     if (!take.spoke && this.clock.now() - take.at > NOBODY_SPEAKS_MS) this.discard();
-    else if (take.spoke && take.silentMs > FORGOTTEN_MS) this.finish();
+    else if (take.spoke && take.silentMs > FORGOTTEN_MS) this.finishNow();
   }
 
   async said(samples, take) {
+    void this.cues.play("sent");
     const before = this.list.last;
     let whole = samples;
     if (take.by === "free" && before && canStillGrow(before) && take.at - (before.endedAt ?? 0) < GROW_MS) {
@@ -227,6 +283,7 @@ export class Talk {
     if (!before.id) this.speaker.expect(after);
     if (!before.heard && after.heard) this.heardWords(after);
     if (wasNothing(after)) this.wasEmpty(after);
+    if (before.state !== "failed" && after.state === "failed") void this.cues.play("trouble");
     void this.speaker.go();
   }
 
@@ -238,12 +295,12 @@ export class Talk {
     this.speaker.quiet();
   }
 
-  /** Speech without words. By hand the owner is told; hands-free it is passed over. */
+  /** Speech without words. By hand the owner is told with a sound and a line; hands-free it is passed over. */
   wasEmpty(entry) {
     this.empties += 1;
-    if (entry.by === "free") this.takeBack(entry);
-    else if (!entry.text) this.list.change(entry.key, { problem: "I did not hear any words." });
-    if (this.empties >= EMPTY_IN_A_ROW) this.end();
+    this.takeBack(entry);
+    if (entry.by !== "free") { this.hint = "I did not hear any words"; void this.cues.play("nothing"); }
+    if (this.empties >= EMPTY_IN_A_ROW) this.end(true);
   }
 
   takeBack(entry) {
@@ -258,10 +315,15 @@ export class Talk {
 
   mayAnswer() { return this.visible && !this.take && !this.blocked; }
 
-  async beforeSpeaking() { if (!this.settings.interrupt) this.closeEars(); }
+  /** Awaited before each sentence. A result that comes by itself has a sound before it, so that nobody is startled. */
+  async beforeSpeaking(entry) {
+    if (!this.settings.interrupt) this.closeEars();
+    if (entry.news !== null && !entry.playedAny) await this.cues.play("news");
+    await this.cues.silence();
+  }
 
   /** The last sentence was played to its end: in hands-free it is the owner's turn. */
-  afterSpeaking() { if (this.running) this.clock.after(0, () => this.listen()); }
+  afterSpeaking() { this.sign = "again"; if (this.running) this.clock.after(0, () => this.listen()); }
 
   // ---- the other things the owner can do ----
 
@@ -309,9 +371,9 @@ export class Talk {
   /** The app was left or the screen locked: nothing listens to an owner who cannot see it. Speech so far is sent. */
   setVisible(visible) {
     if (visible === this.visible) return;
-    if (!visible && this.take) this.finish();
+    if (!visible && this.take) this.finishNow();
     this.visible = visible;
-    if (!visible) { this.running = false; this.closeEars(); }
+    if (!visible) { this.running = false; this.closeEars(); this.cues.forget(); }
     this.messenger.setAwake(visible);
     if (visible) void this.speaker.go();
   }

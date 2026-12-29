@@ -136,6 +136,7 @@ function connectSheet({ talk, link }) {
     if (target.dataset.ask) { sheet.close(); void talk.type(target.dataset.ask); }
   });
   $("interrupt").addEventListener("change", ({ target }) => talk.set({ interrupt: target.checked }));
+  $("sounds").addEventListener("change", ({ target }) => { talk.set({ sounds: target.checked }); void talk.cues.play("listening"); });
   $("free").addEventListener("change", ({ target }) => talk.set({ free: target.checked }));
 }
 

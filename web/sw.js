@@ -3,6 +3,7 @@
 
 const KEPT = "app";
 const FILES = ["./", "app.css", "app.js", "controls.js", "keep.js", "link.js", "mouth.js", "outbox.js", "app.webmanifest",
+  "cue/cues.js", "cue/tones.js",
   "ear/ears.js", "ear/echo.js", "ear/endpoint.js", "ear/listener.js", "ear/net.js", "ear/resample.js", "ear/spectrum.js", "ear/wav.js", "ear/worklet.js", "ear/silero-6.3.safetensors",
   "screen/awake.js", "screen/globe.js", "screen/markdown.js", "screen/shaders.js", "screen/view.js",
   "talk/entries.js", "talk/face.js", "talk/list.js", "talk/messenger.js", "talk/speaker.js", "talk/talk.js",

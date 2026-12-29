@@ -12,6 +12,7 @@ const NO_LINK = { network: "This device has no network", tailscale: "Turn on Tai
 
 /** { look: "ready" | "hearing" | "thinking" | "speaking" | "needs" | "off", line, detail } */
 export function faceOf({ mic, take, free, running, online, wrong, blocked, hint, speaking, entry }) {
+  if (take?.ending) return { look: "thinking", line: "Sending" };
   if (take) return mic === "open" ? { look: "hearing", line: hearing(take) } : { look: "ready", line: "Opening the microphone" };
   if (speaking) return { look: "speaking", line: "Tap to interrupt" };
   if (blocked) return { look: "needs", line: "Tap to hear the answer" };

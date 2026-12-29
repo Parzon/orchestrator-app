@@ -44,7 +44,7 @@ export class Talk {
     this.list = new EntryList(() => this.changed());
     this.messenger = new Messenger({ list: this.list, link, outbox, clock, keep, device, on: {
       link: (online) => this.linkChanged(online), aloud: () => this.settings.voice, news: (entry, isKnown) => this.newsCame(entry, isKnown), moved: (before, after) => this.moved(before, after) } });
-    this.speaker = new Speaker({ list: this.list, mouth, link, device, mayStart: () => this.mayAnswer(), on: {
+    this.speaker = new Speaker({ list: this.list, mouth, link, clock, device, mayStart: () => this.mayAnswer(), on: {
       starts: (entry) => this.beforeSpeaking(entry), silent: () => this.afterSpeaking(), blocked: () => { this.blocked = true; this.changed(); } } });
   }
 

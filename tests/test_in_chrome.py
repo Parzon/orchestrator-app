@@ -224,7 +224,9 @@ localStorage.setItem('settings', JSON.stringify({ free: true, interrupt: true })
 BUSY = "setInterval(() => { const end = performance.now() + %d; while (performance.now() < end); }, %d);"
 
 
-@pytest.mark.parametrize("busy", ["", BUSY % (300, 400), BUSY % (900, 1100)], ids=["idle", "busy", "very busy"])
+@pytest.mark.parametrize(
+    "busy", ["", BUSY % (300, 400), BUSY % (900, 1100)], ids=["idle", "busy", "very busy"]
+)
 def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend, busy):
     """The worst thing that can happen in hands-free. No echo cancelling at all, and a page that is always late."""
     chrome = start(1.0, "today", 60.0, before=RAW_ECHO)

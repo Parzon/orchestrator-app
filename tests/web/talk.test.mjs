@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { faceOf } from "../../web/talk/face.js";
+import { pauseAfter } from "../../web/talk/speaker.js";
 import { answer, settle, sound, world } from "./world.mjs";
 
 test("hold, speak, let go: it is sent, answered aloud, and reported as played", async () => {
@@ -20,20 +21,59 @@ test("hold, speak, let go: it is sent, answered aloud, and reported as played", 
   await link.update("t1", { heard: "what is on", ...answer("One.", "Two.") });
   assert.deepEqual(mouth.played, ["t1/0"]);
   await mouth.end();
+  await clock.pass(500);
   await mouth.end();
   assert.deepEqual(link.named("played").map(([, , n, event]) => `${n} ${event}`), ["0 started", "0 ended", "1 started", "1 ended"]);
   assert.equal(talk.list.last.heard, "what is on");
 });
 
 test("the first sentence is played while the rest is still being made", async () => {
-  const { hold, link, mouth } = await world();
+  const { hold, link, mouth, clock } = await world();
   await hold();
   await link.update("t1", { heard: "x", state: "working", text: "One.", sounds: [sound(0, "One.")] });
   assert.deepEqual(mouth.played, ["t1/0"]);
   await mouth.end();
   assert.equal(mouth.played.length, 1);
   await link.update("t1", answer("One.", "Two."));
+  await clock.pass(500);
   assert.deepEqual(mouth.played, ["t1/0", "t1/1"]);
+});
+
+test("a pause like between people: after a sentence, longer after a question, none when the next one is late", async () => {
+  assert.deepEqual(["It is off.", "Really?", "He said “now.”", "Everything is fine,", "and then"].map(pauseAfter), [430, 600, 430, 220, 150]);
+  const { hold, link, mouth, clock } = await world();
+  await hold();
+  await link.update("t1", { heard: "x", ...answer("One.", "Two?", "Three.") });
+  await mouth.end();
+  await clock.pass(230);
+  assert.equal(mouth.played.length, 1, "it holds the next one back");
+  await clock.pass(40);
+  assert.equal(mouth.played.length, 2);
+  await mouth.end();
+  await clock.pass(400);
+  assert.equal(mouth.played.length, 2);
+  await clock.pass(40);
+  assert.equal(mouth.played.length, 3);
+});
+
+test("a sentence that is made late begins at once", async () => {
+  const { hold, link, mouth, clock } = await world();
+  await hold();
+  await link.update("t1", { heard: "x", state: "working", text: "One.", sounds: [sound(0, "One.")] });
+  await mouth.end();
+  await clock.pass(900);
+  await link.update("t1", answer("One.", "Two."));
+  assert.equal(mouth.played.length, 2);
+});
+
+test("the owner who speaks in the pause between two sentences is not talked over", async () => {
+  const { talk, hold, link, mouth, clock } = await world();
+  await hold();
+  await link.update("t1", { heard: "x", ...answer("One.", "Two.") });
+  await mouth.end();
+  await talk.press();
+  await clock.pass(2000);
+  assert.equal(mouth.played.length, 1);
 });
 
 test("the words are done long before their sounds: they are still played", async () => {
@@ -160,6 +200,7 @@ test("the microphone is never open while the answer is played", async () => {
   assert.equal(ears.isOpen, false);
   await mouth.end();
   assert.equal(ears.isOpen, false);
+  await clock.pass(500);
   await mouth.end();
   await clock.pass(10);
   assert.equal(ears.listener.mode, "watch", "and afterwards it listens again");

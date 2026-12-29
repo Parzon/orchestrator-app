@@ -3,6 +3,7 @@
 
 import { levelOf } from "./ear/listener.js";
 import { bandsOf } from "./ear/spectrum.js";
+import { toWav } from "./ear/wav.js";
 
 const LOOK = 512;
 const ECHO_MS = 700;                      // so long after a sound its echo can still come out of the microphone: the way
@@ -29,6 +30,23 @@ export function readWav(buffer) {
   throw new Error("the answer's sound is empty");
 }
 
+const SILENT_SHARE = 0.02;                // of the loudest moment: -34 dB, below it there is no speech
+const BEFORE_S = 0.04;                    // of the silence round a sentence that stays: soft consonants live there
+export const AFTER_S = 0.09;
+
+/** The sentence without the silence round it: voices put very different pauses there, and the first sound should not
+    begin with one. `cut` is what was taken away at the beginning, in seconds. */
+export function trimmed({ rate, samples }) {
+  const step = Math.round(rate / 100);
+  const levels = Array.from({ length: Math.ceil(samples.length / step) }, (_, i) => levelOf(samples.subarray(i * step, (i + 1) * step)));
+  const least = levels.reduce((most, level) => Math.max(most, level), 0) * SILENT_SHARE;
+  const first = levels.findIndex((level) => level > least);
+  if (first < 0) return { rate, samples, cut: 0 };
+  const from = Math.max(0, first * step - Math.round(BEFORE_S * rate));
+  const to = Math.min(samples.length, (levels.findLastIndex((level) => level > least) + 1) * step + Math.round(AFTER_S * rate));
+  return { rate, samples: samples.slice(from, to), cut: from / rate };
+}
+
 export class Mouth {
   constructor(element, { silence, now = () => performance.now() }) {
     this.element = element;
@@ -51,8 +69,8 @@ export class Mouth {
   /** Play one WAV file. Resolves with "ended", "stopped" or "blocked" (the browser wants a touch first). */
   async play(bytes) {
     this.stop();
-    const sound = readWav(bytes);
-    const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+    const sound = trimmed(readWav(bytes));
+    const url = URL.createObjectURL(new Blob([toWav(sound.samples, sound.rate)], { type: "audio/wav" }));
     this.sound = sound;
     const over = new Promise((resolve) => {
       this.finish = (how) => {

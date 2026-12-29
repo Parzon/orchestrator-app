@@ -3,11 +3,20 @@
 
 import { isSpoken, nextSound, nextToSpeak } from "./entries.js";
 
+const PAUSES_MS = [[/\?["”’)]?$/, 600], [/[.!…]["”’)]?$/, 430], [/[,;:–-]$/, 220]];      // after the last word, as people do
+const OTHER_PAUSE_MS = 150;
+const SOUND_BEGINS_MS = 170;                    // of a pause passes by itself: silence left round each sentence (130 ms),
+                                                // and the element that begins
+
+/** The pause that belongs after a sentence, from its last word to the next first one. Pure. */
+export const pauseAfter = (text) => (PAUSES_MS.find(([ending]) => ending.test(text.trim())) ?? [null, OTHER_PAUSE_MS])[1];
+
 export class Speaker {
   /** `list` holds the entries. `mayStart()` says whether the room is ours; `on.starts(entry)` is awaited before each
       sentence (the microphone must be closed and our other sounds over by then); `on.silent(entry, how)` follows the last one. */
-  constructor({ list, mouth, link, device, mayStart, on }) {
-    Object.assign(this, { list, mouth, link, device, mayStart, on });
+  constructor({ list, mouth, link, clock, device, mayStart, on }) {
+    Object.assign(this, { list, mouth, link, clock, device, mayStart, on });
+    this.ended = null;                          // { key, text, at }: the sentence before
     this.floor = null;                          // key of the entry that is being read out
     this.current = null;                        // { key, n, seconds, text }
     this.fetched = new Map();
@@ -44,8 +53,16 @@ export class Speaker {
     if (!bytes) { this.list.change(entry.key, { aloud: false }); return true; }
     if (!this.mayStart()) return false;         // fetching takes time: the owner may have begun to speak
     await this.on.starts(entry);
+    await this.breathe(entry.key);
     if (!this.mayStart() || nextSound(this.list.get(entry.key) ?? entry)?.n !== sound.n) return false;
     return this.play(entry.key, sound, bytes);
+  }
+
+  /** The pause between two sentences of one answer. A sentence that comes late has had its pause already. */
+  async breathe(key) {
+    if (this.ended?.key !== key) return;
+    const left = this.ended.at + pauseAfter(this.ended.text) - SOUND_BEGINS_MS - this.clock.now();
+    if (left > 0) await this.clock.sleep(left);
   }
 
   async play(key, sound, bytes) {
@@ -55,6 +72,7 @@ export class Speaker {
     this.prepare(key, sound.n + 1);
     const how = await this.mouth.play(bytes);
     const after = this.list.get(key);
+    this.ended = how === "ended" ? { key, text: sound.text, at: this.clock.now() } : null;
     this.current = how === "ended" && after && nextSound(after) ? { ...this.current, over: true } : null;     // no flicker between two sentences
     if (how === "ended") this.report(key, sound.n, "ended");
     if (how === "blocked") { this.list.change(key, { next: sound.n }); this.on.blocked(); return false; }

@@ -8,7 +8,7 @@ import { readTensors } from "../../web/ear/net.js";
 import { Resampler } from "../../web/ear/resample.js";
 import { BANDS, bandsOf } from "../../web/ear/spectrum.js";
 import { toWav } from "../../web/ear/wav.js";
-import { Mouth, readWav } from "../../web/mouth.js";
+import { Mouth, readWav, trimmed } from "../../web/mouth.js";
 import { FRAME, frames, join, levelOf, louder, mix, net, pink, silence, speech } from "./sound.mjs";
 
 const tone = (hertz, rate, seconds) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin((2 * Math.PI * hertz * i) / rate) * 0.5);
@@ -216,4 +216,15 @@ test("held and taken up again: the pause is silent", async () => {
   await Promise.resolve();
   assert.equal(mouth.levelAt(3000), null);
   assert.ok(mouth.levelAt(5200) > 0.3);
+});
+
+test("the silence round a sentence is cut, the words are not", () => {
+  const words = speech("kitchen");
+  const { samples, cut } = trimmed({ rate: 16000, samples: join(silence(0.4), words, silence(0.8)) });
+  assert.ok(cut > 0.3 && cut < 0.6, `${cut}`);
+  assert.ok(samples.length < words.length + 1600);
+  const again = trimmed({ rate: 16000, samples });
+  assert.ok(Math.abs(again.samples.length - samples.length) < 400, "nothing more to cut");
+  assert.equal(trimmed({ rate: 16000, samples: silence(0.3) }).samples.length, 4800, "silence alone stays as it is");
+  assert.ok(levelOf(samples) > levelOf(words) * 0.95);
 });

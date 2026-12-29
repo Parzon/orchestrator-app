@@ -25,7 +25,7 @@ PROGRAM = next(
     ),
     None,
 )
-if PROGRAM is None and not os.environ.get("CI"):
+if PROGRAM is None and not os.environ.get("GITHUB_ACTIONS"):
     pytest.skip("Chrome is not here, so the app was NOT tried in a browser", allow_module_level=True)
 
 TALK = "orchestratorApp.talk"

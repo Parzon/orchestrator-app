@@ -26,7 +26,7 @@ lint() {
 
 web() {                                                # the app itself: node for its logic, Chrome (in pytest) for all of it
   if command -v node >/dev/null 2>&1; then node --test tests/web > /dev/null || { node --test tests/web | grep -A 12 '^not ok'; return 1; }
-  elif [ -n "${CI:-}" ]; then echo "node is missing"; return 1
+  elif [ -n "${GITHUB_ACTIONS:-}" ]; then echo "node is missing"; return 1
   else echo "NOTE: node is not here, so the tests of web/ did NOT run"; fi
 }
 

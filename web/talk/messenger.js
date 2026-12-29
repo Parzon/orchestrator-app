@@ -4,7 +4,7 @@
 // got them already.
 
 import { toWav } from "../ear/wav.js";
-import { FRESH_MS, absorb, entryOfResult, entryOfTurn, isSettled } from "./entries.js";
+import { FRESH_MS, absorb, entryOfResult, entryOfTurn, isForUs, isSettled } from "./entries.js";
 import { Unreachable } from "../link.js";
 
 const LOOK_AGAIN_MS = [500, 1000, 2000, 4000];
@@ -132,6 +132,7 @@ export class Messenger {
 
   takeNews(turn) {
     const known = this.list.withId(turn.id);
+    if (!known && !isForUs(turn, this.keep.sessionNow())) return;
     if (known) this.list.change(known.key, absorb(known, turn));
     else this.list.put(entryOfResult(turn, this.clock.now(), this.on.aloud()));
     this.on.news(this.list.withId(turn.id), Boolean(known));

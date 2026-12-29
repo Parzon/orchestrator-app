@@ -19,6 +19,10 @@ export function newEntry(key, at, { by, samples = null, text = "", speechBegan =
 /** An entry for a turn that already exists on the server. */
 export const entryOfTurn = (turn, at) => absorb({ ...newEntry(turn.id, at, { by: "server" }), at: Date.parse(turn.at) || at }, turn);
 
+/** Whether something that nobody has heard concerns this device. The result of slow work does, wherever it was asked
+    for. A plain answer belongs to the talk in which it was asked: elsewhere it is an answer without a question. */
+export const isForUs = (turn, session) => turn.kind === "work" || turn.session === session;
+
 /** An entry for a result of slow work: it belongs where the talk is now, not where the work began. */
 export function entryOfResult(turn, now, aloud) {
   const began = Date.parse(turn.at) || now;

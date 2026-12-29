@@ -98,6 +98,7 @@ textarea::placeholder { color: var(--dim); } textarea:focus-visible { outline: 0
 /* ---- what can be asked, and settings ---- */
 dialog { width: min(560px, 100vw); max-width: none; max-height: 86dvh; margin: auto auto 0; padding: 8px 20px max(24px, env(safe-area-inset-bottom)); border: 0; border-top: 1px solid #4fd8ee66; border-radius: 24px 24px 0 0; background: #0a1115f5; color: var(--white); overflow-y: auto; overscroll-behavior: contain; }
 dialog[open] { animation: rise .3s cubic-bezier(.2, .8, .2, 1); } @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+dialog:focus-visible { outline: 0; }
 dialog::backdrop { background: #020405b0; }
 dialog header { display: flex; justify-content: space-between; align-items: center; margin-right: -10px; } dialog h2 { font-size: 18px; line-height: 1.4; } dialog > h2 { margin: 28px 0 4px; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); min-height: 56px; } .row small { display: block; color: var(--dim); font-size: 14px; }

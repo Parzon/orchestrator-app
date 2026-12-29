@@ -54,3 +54,4 @@ body.home #globe { left: calc(var(--home-x, 50vw) - var(--home-globe) / 2); top:
 }
 @media (max-height: 700px) { :root { --home-globe: 116px; } #title { font-size: 23px; } #summary { font-size: 15px; } #ring { margin: 6px 0 4px; } #lines button { min-height: 40px; padding: 8px 0; } #details { min-height: 36px; } }
 @media (max-height: 500px) and (max-width: 899px) { #lines, #details { display: none; } }
+@media (max-width: 359px) { :root { --home-globe: 96px; } #title { font-size: 20px; } #summary { font-size: 14px; } .name { font-size: 14px; } .name.working, .name.needs, .name.broken { font-size: 15px; } #middle { font-size: 14px; } #lines button { font-size: 14.5px; } }

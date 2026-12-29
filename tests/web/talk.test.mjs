@@ -415,6 +415,20 @@ test("a result does not speak while an answer is awaited, and stands last on the
   assert.deepEqual(made.mouth.played, ["t1/0", "t2/0"]);
 });
 
+test("an answer that somebody else asked for is neither read out nor shown; our own is", async () => {
+  const made = await world();
+  const { session } = (await made.hold(), made.link.named("hear")[0][2]);
+  await made.link.update("t1", { heard: "x", ...answer("One.") });
+  await made.mouth.end();
+  made.link.items = [made.link.begin({ kind: "turn", session: "a-test", news: 1, heard: "what time is it", ...answer("It is nine.") }), made.link.begin({ kind: "turn", session, news: 2, heard: "and?", ...answer("Two.") })];
+  made.link.wake();
+  await settle();
+  await made.clock.pass(1000);
+  assert.deepEqual(made.mouth.played, ["t1/0", "t3/0"]);
+  assert.ok(!made.talk.list.all().some((entry) => entry.text === "It is nine."));
+  assert.equal(made.keep.newsSeen(), 2);
+});
+
 test("results from days ago are shown to a new device, not read out", async () => {
   const made = await world();
   made.link.items = [made.link.begin({ kind: "work", news: 1, at: new Date(made.clock.now() - 48 * 3_600_000).toISOString(), ...answer("Old.") })];

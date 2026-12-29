@@ -31,6 +31,9 @@ export class Keep {
     return name;
   }
 
+  /** Its name, without making it last longer. */
+  sessionNow() { return this.read("session", {}).name ?? null; }
+
   /** The turns of this talk, or none when it is over: then the app opens empty. */
   turns() { return this.now() - (this.read("session", {}).at ?? 0) > SESSION_ENDS_MS ? [] : this.read("turns", []); }
 

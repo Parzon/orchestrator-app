@@ -87,8 +87,15 @@ export class View {
     box.ariaLive = this.talk.settings.voice ? "off" : "polite";
     if (wasAtEnd || more) scroller.scrollTop = scroller.scrollHeight;
     const spoken = scroller.querySelector(".now");
-    if (spoken && spoken !== this.spoken && spoken.offsetTop < scroller.scrollTop + 40) scroller.scrollTop = spoken.offsetTop - 60;
-    this.spoken = spoken;
+    if (spoken && spoken.textContent !== this.spoken) this.bringIntoView(scroller, spoken);
+    this.spoken = spoken?.textContent;
+  }
+
+  /** The sentence that is heard is the one to be seen. */
+  bringIntoView(scroller, spoken) {
+    const [top, bottom] = [spoken.offsetTop, spoken.offsetTop + spoken.offsetHeight];
+    if (top < scroller.scrollTop + 40) scroller.scrollTop = top - 60;
+    else if (bottom > scroller.scrollTop + scroller.clientHeight - 20) scroller.scrollTop = bottom - scroller.clientHeight + 40;
   }
 
   renderEntry(box, entry) {

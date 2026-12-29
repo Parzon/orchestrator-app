@@ -6,7 +6,7 @@ import { Endpoint, FRAME_MS } from "./endpoint.js";
 import { FRAME } from "./net.js";
 
 const BEFORE = Math.ceil(480 / FRAME_MS);               // frames kept from before the voice was noticed
-const BEFORE_OVER_ANSWER = Math.ceil(800 / FRAME_MS);   // over an answer it takes longer to be sure
+const BEFORE_OVER_ANSWER = Math.ceil(1000 / FRAME_MS);  // over an answer, or just after it, it takes longer to be sure
 const AFTER = Math.ceil(260 / FRAME_MS);                // of the silence at the end; the rest only costs time
 const LONGEST = Math.ceil(120_000 / FRAME_MS);
 
@@ -23,6 +23,7 @@ export class Listener {
     this.endpoint = new Endpoint();
     this.guard = new EchoGuard();
     this.before = [];
+    this.sinceAnswer = Infinity;                        // frames
     this.rest();
   }
 
@@ -64,9 +65,10 @@ export class Listener {
 
   watchFrame(frame, probability, level, playing) {
     if (this.take) return this.follow(frame, probability, level);
+    this.sinceAnswer = playing === null ? this.sinceAnswer + 1 : 0;
     if (playing !== null) return this.overAnswer(probability, level, playing);
     if (this.endpoint.next(probability, level)?.event !== "begin") return { event: null };
-    this.take = this.before.slice(-BEFORE);
+    this.take = this.before.slice(this.sinceAnswer < BEFORE ? -BEFORE_OVER_ANSWER : -BEFORE);
     return { event: "begin" };
   }
 

@@ -1,0 +1,1 @@
+{ "private": true, "type": "module", "description": "Only so that node reads web/*.js as modules in the tests. Nothing is installed or built." }

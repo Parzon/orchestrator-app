@@ -4,13 +4,14 @@
 
 const SECOND = 31;                  // frames: long enough to hold a loud syllable and its echo, which comes later
 const QUIET = 0.004;                // below this level there is nothing to learn from and nobody speaks
+const AT_FIRST = 60;                // frames of learning, two seconds
 const LEAST = 0.02;                 // never believe that there is no echo at all
 const LIKE_SPEECH = 0.35;           // the echo of the answer is speech; what is not cannot teach how loud it is
 export const GUARD = {
   louder: 1.8,                      // than the loudest echo: 5 dB
-  begins: 0.6,                      // surer than usual that it is speech
-  needed: 7,                        // of the last `lookedAt` frames: about a quarter of a second of speech
-  lookedAt: 10,
+  begins: 0.92,                     // surely speech: dishes and a fan reach 0.7. A voice is that sure from its first sound on
+  needed: 5,                        // of the last `lookedAt` frames: 160 ms. Tuned on the practice half of 816 scenes
+  lookedAt: 7,
 };
 
 export class EchoGuard {
@@ -18,6 +19,7 @@ export class EchoGuard {
 
   /** Learn the room again: the guard was fooled by an echo, so the volume or the loudspeaker has changed. */
   forget() {
+    this.taught = 0;
     this.share = null;              // of the loudspeaker's level that comes back; null: not known yet
     this.start();
   }
@@ -44,9 +46,12 @@ export class EchoGuard {
   /** How many frames ago the voice was first noticed that has just been let through. */
   get since() { return this.votes.length - this.votes.indexOf(true); }
 
-  /** Upwards fast, so that a louder volume is learned within a word; downwards slowly. */
+  /** Quickly in the first two seconds; afterwards slowly, because the owner's own voice looks like a louder echo. If
+      the volume has really been turned up, the answer is held once for a moment, and `forget` begins anew. */
   learn(share) {
+    this.taught += 1;
     this.share ??= share;
-    this.share = Math.max(LEAST, this.share + (share - this.share) * (share > this.share ? 0.3 : 0.02));
+    const speed = share < this.share ? 0.02 : this.taught < AT_FIRST ? 0.3 : 0.008;
+    this.share = Math.max(LEAST, this.share + (share - this.share) * speed);
   }
 }

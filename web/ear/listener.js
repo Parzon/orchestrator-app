@@ -10,6 +10,8 @@ const BEFORE_OVER_ANSWER = Math.ceil(1000 / FRAME_MS);  // over an answer, or ju
 const BEFORE_PRESS = Math.ceil(320 / FRAME_MS);         // a finger comes down while the first word is already begun
 const BEFORE_WORD = Math.ceil(320 / FRAME_MS);          // before the first noticed frame of a voice over an answer: recognisers
                                                         // lose a short word in a long silence, and soft first sounds
+const SOFT_START = 2;                                   // frames of it that may hold a soft first sound; what is before them is
+                                                        // only the rest of our own voice, and would be written down as words
 const AFTER = Math.ceil(260 / FRAME_MS);                // of the silence at the end; the rest only costs time
 const LONGEST = Math.ceil(120_000 / FRAME_MS);
 
@@ -89,7 +91,7 @@ export class Listener {
 
   overAnswer(probability, level, playing) {
     if (!this.guard.next({ probability, heard: level, playing })) return { event: null };
-    this.take = this.before.slice(-(this.guard.since + BEFORE_WORD));
+    this.take = this.before.slice(-(this.guard.since + BEFORE_WORD)).map((frame, i, all) => (i < all.length - this.guard.since - SOFT_START ? new Float32Array(frame.length) : frame));
     this.endpoint.assume(level, this.guard.since * FRAME_MS);
     this.endpoint.isOver = true;
     this.guard.start();

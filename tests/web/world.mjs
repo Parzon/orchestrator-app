@@ -66,7 +66,8 @@ class Mouth {
   async end(how = "ended") { const done = this.current; this.current = null; done?.(how); await settle(); }
   stop() { const done = this.current; this.current = null; done?.("stopped"); }
   pause() { if (this.current) this.held = true; }
-  resume() { if (this.current) { this.held = false; this.resumed = true; } }
+  resume(words) { if (this.current) { this.held = false; this.resumed = words; } }
+  get placeMs() { return this.current ? this.at ?? 700 : 0; }
   unlock() { this.block = false; }
 }
 
@@ -101,7 +102,7 @@ class FakeLink {
   async confirm(id, question, yes) { this.reach("confirm", id, question, yes); await this.update(id, { state: "working", confirm: null }); return { ...this.turns.get(id) }; }
   async stop(id) { this.reach("stop", id); }
   async stopJob(id) { this.reach("stopJob", id); }
-  async played(entry, n, event) { this.reach("played", entry.id, n, event); }
+  async played(entry, n, event, device, atMs) { this.reach("played", entry.id, n, event, ...(atMs === undefined ? [] : [atMs])); }
   async claim(news) { this.reach("claim", news); return this.claims; }
   async news(after) {
     while (!this.items.some((item) => item.news > after)) { await new Promise((done) => this.waiting.push(done)); if (!this.there) throw new Unreachable(); }
@@ -129,7 +130,7 @@ export async function world({ settings = {}, storage = new Storage(), outbox = n
   let number = 0;
   const newKey = () => `k${clock.now()}-${number += 1}`;
   const keep = new Keep(storage, () => clock.now(), newKey);
-  keep.saveSettings({ ...keep.settings(), ...settings });
+  keep.saveSettings({ ...keep.settings(), free: false, interrupt: false, ...settings });          // the simplest device
   made.keep = keep;
   made.talk = new Talk({ ears: made.ears, mouth: made.mouth, cues: made.cues, link, outbox, clock, keep, device: "test", changed() {}, newKey });
   await made.talk.start();

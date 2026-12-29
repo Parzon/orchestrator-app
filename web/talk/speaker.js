@@ -83,13 +83,26 @@ export class Speaker {
   }
 
   /** End the speaking of the entry that has the floor. The work behind it goes on. A result that has not begun yet
-      only waits: nobody has heard it. */
-  quiet() {
+      only waits: nobody has heard it. The orchestrator is told how far it was heard (`tell`), unless the owner's words
+      say so themselves. */
+  quiet(tell = true) {
+    if (tell && this.current && !this.current.over) this.report(this.current.key, this.current.n, "interrupted", this.mouth.placeMs);
     const entry = this.list.get(this.current?.key ?? this.floor);
     this.floor = null;
     if (entry && (entry.kind === "turn" || entry.playedAny)) this.list.change(entry.key, { aloud: false });
     this.mouth.stop();
   }
+
+  /** Hold the voice because somebody speaks. What is needed to go on, or to tell the orchestrator where it was. */
+  hold() {
+    const { current } = this;
+    if (!current || current.over) return null;
+    this.mouth.pause();
+    return { key: current.key, id: this.list.get(current.key)?.id ?? null, n: current.n, atMs: this.mouth.placeMs };
+  }
+
+  /** It was not meant for us: go on where it stopped. */
+  goOn() { this.mouth.resume(this.current?.words ?? null); }
 
   /** A result of slow work belongs to one device. Without an answer it is ours: better twice than never. */
   async claimed(entry) {
@@ -97,11 +110,11 @@ export class Speaker {
     return this.link.claim(entry.news, this.device).catch(() => true);
   }
 
-  report(key, n, event) {
+  report(key, n, event, atMs) {
     const entry = this.list.get(key);
     if (!entry?.id) return;
     // one after the other: over a slow way "ended" must not arrive after the "started" of the next sentence
-    this.reports = this.reports.then(() => this.link.played(entry, n, event, this.device)).catch(() => {});
+    this.reports = this.reports.then(() => this.link.played(entry, n, event, this.device, atMs)).catch(() => {});
   }
 
   prepare(key, n) {

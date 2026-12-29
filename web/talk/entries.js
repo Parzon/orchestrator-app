@@ -12,6 +12,7 @@ export function newEntry(key, at, { by, samples = null, text = "", speechBegan =
     id: null, kind: "turn", version: 0, delivery: "sending",          // sending, kept, asks, arrived
     state: "hearing", heard: text, steps: [], text: "", show: "", sounds: [], soundsComplete: false,
     confirm: null, problem: null, more: false, news: null,
+    event: null, saidTo: null,                                       // characters of the text that were heard, when it was cut short
     aloud: false, next: 0, playedAny: false,
   };
 }
@@ -37,7 +38,7 @@ export function absorb(entry, turn) {
     id: turn.id, kind: turn.kind ?? "turn", version: turn.version ?? entry.version, delivery: "arrived",
     state: turn.state, heard: turn.heard || entry.typed, steps: turn.steps ?? [], text: turn.text ?? "", show: turn.show ?? "",
     sounds: turn.sounds ?? [], soundsComplete: Boolean(turn.sounds_complete), confirm: turn.confirm ?? null,
-    problem: turn.problem ?? null, more: Boolean(turn.more), news: turn.news ?? entry.news,
+    problem: turn.problem ?? null, event: turn.event ?? null, saidTo: turn.interrupted ? turn.said_to ?? entry.saidTo : entry.saidTo, more: Boolean(turn.more), news: turn.news ?? entry.news,
     samples: ["hearing", "thinking"].includes(turn.state) ? entry.samples : null,
   };
 }
@@ -47,6 +48,13 @@ export const isSettled = (entry) => SETTLED.includes(entry.state) && (entry.soun
 
 /** Speech was sent and there were no words in it. */
 export const wasNothing = (entry) => entry.delivery === "arrived" && ["done", "failed"].includes(entry.state) && !entry.heard && entry.kind === "turn";
+
+/** What came of words that were spoken over an answer: "not-for-us" (a noise, a "mhm"), "for-us", or null: not known yet. */
+export function verdictOf(entry) {
+  if (["no-answer", "nothing-heard"].includes(entry.event) || wasNothing(entry)) return "not-for-us";
+  if (!entry.heard || entry.delivery !== "arrived") return entry.state === "failed" ? "for-us" : null;
+  return entry.event === "sent" ? null : "for-us";
+}
 
 /** Still so early that more words belong to the same sentence: nothing has been started or said. */
 export const canStillGrow = (entry) => entry.by === "free" && Boolean(entry.samples) && !entry.sounds.length
@@ -86,4 +94,14 @@ export function isOwnVoice(heard, spoken) {
     if (at >= 0 && at - from < 6) { found += 1; from = at + 1; }
   }
   return found / words.length >= 0.8;
+}
+
+/** How many characters of `text` have been spoken when `sound` ({ text, words }) has been played up to `placeMs`. Null when
+    the sentence cannot be found there: then nothing is marked. Without word times it goes by the length of the text. */
+export function spokenTo(text, sound, placeMs) {
+  const from = text.indexOf(sound.text);
+  if (from < 0) return null;
+  const { words } = sound;
+  if (!words?.length) return from + Math.round(sound.text.length * Math.min(1, placeMs / 1000 / (sound.seconds || 1)));
+  return from + (words.findLast(([startMs]) => startMs <= placeMs)?.[1] ?? 0);
 }

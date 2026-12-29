@@ -38,6 +38,9 @@ export class EchoGuard {
     return this.votes.filter(Boolean).length >= NEEDED;
   }
 
+  /** How many frames ago the voice was first noticed that has just been let through. */
+  get since() { return this.votes.length - this.votes.indexOf(true); }
+
   /** Upwards fast, so that a louder volume is learned within a word; downwards slowly. */
   learn(share) {
     this.share ??= share;

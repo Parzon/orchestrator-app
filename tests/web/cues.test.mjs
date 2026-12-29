@@ -185,7 +185,7 @@ test("hands-free: the microphone closes under the working sound, listens again w
   await made.mouth.end();
   await made.clock.pass(10);
   assert.equal(made.ears.isOpen, true);
-  await made.frames({}, 960);
+  await made.frames({}, 3800);
   assert.deepEqual(made.cues.played, ["listening", "sent", "working", "again", "closed"]);
 });
 

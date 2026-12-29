@@ -1,7 +1,7 @@
 // Draws the state of the talk into the page. Reads, never decides.
 
 import { faceOf } from "../talk/face.js";
-import { isSettled } from "../talk/entries.js";
+import { isSettled, spokenTo } from "../talk/entries.js";
 import { markdown } from "./markdown.js";
 import { folded, make } from "./parts.js";
 
@@ -78,9 +78,6 @@ export class View {
     for (const entry of shown) this.renderEntry(box, entry);
     box.ariaLive = this.talk.settings.voice ? "off" : "polite";
     if (this.atEnd || more) this.showNewest(scroller, box.lastElementChild);
-    const spoken = scroller.querySelector(".now");
-    if (spoken && spoken.textContent !== this.spoken) this.bringIntoView(scroller, spoken);
-    this.spoken = spoken?.textContent;
   }
 
   /** The newest stands just above the button. Of a long answer the beginning is seen first. */
@@ -89,11 +86,12 @@ export class View {
     scroller.scrollTop = newest.offsetHeight > scroller.clientHeight - 30 ? newest.offsetTop - 24 : scroller.scrollHeight;
   }
 
-  /** The sentence that is heard is the one to be seen. */
+  /** The word that is heard is to be seen: the end of `spoken`. */
   bringIntoView(scroller, spoken) {
-    const [top, bottom] = [spoken.offsetTop, spoken.offsetTop + spoken.offsetHeight];
-    if (top < scroller.scrollTop + 40) scroller.scrollTop = top - 60;
-    else if (bottom > scroller.scrollTop + scroller.clientHeight - 20) scroller.scrollTop = bottom - scroller.clientHeight + 40;
+    const [top, bottom] = [scroller.getBoundingClientRect().top, scroller.getBoundingClientRect().bottom];
+    const at = [...spoken.getClientRects()].at(-1)?.bottom ?? top + 60;
+    if (at < top + 50) scroller.scrollTop -= top + 90 - at;
+    else if (at > bottom - 24) scroller.scrollTop += Math.min(at - bottom + 60, scroller.clientHeight / 2);
   }
 
   renderEntry(box, entry) {
@@ -115,7 +113,8 @@ export class View {
     if (entry.heard) parts.push(make("p", "heard", make("span", "sr", "You: "), entry.heard));
     const steps = entry.steps.filter((step) => step.agent !== "voice" && !(isSettled(entry) && ["done", "stopped"].includes(step.state)));
     if (steps.length) parts.push(make("ul", "steps", ...steps.map((step) => make("li", step.state, make("i"), make("span", "", make("b", "", step.name), ` ${activity(step)}`)))));
-    if (entry.text) parts.push(make("p", "said", ...sentences(entry, now)));
+    if (entry.text) parts.push(make("p", "said", ...spokenAndNot(entry, now)));
+    if (entry.saidTo !== null && !now) parts.push(make("p", "cut", "You interrupted here"));
     if (entry.show) parts.push(folded(markdown(document, entry.show)));
     if (entry.problem || entry.notice) parts.push(make("p", "note", entry.notice ?? entry.problem));
     if (entry.state === "stopped" && !entry.text) parts.push(make("p", "quiet", "Stopped"));
@@ -155,10 +154,21 @@ export class View {
     const { talk } = this;
     const { ears, speaker, mouth, take } = talk;
     if (ears.isOpen && ears.level !== undefined) $("mic").style.setProperty("--level", Math.min(1, ears.level * 9).toFixed(2));
+    if (speaker.current && !speaker.current.over) this.markSpoken(talk.list.get(speaker.current.key), speaker.current, mouth.placeMs);
     let progress = null;
     if (speaker.current) progress = spokenShare(talk.list.get(speaker.current.key), speaker.current, speaker.current.over ? speaker.current.seconds : mouth.seconds);
     else if (take?.by === "free" && ears.listener?.pausePassed > 0.12) progress = 1 - ears.listener.pausePassed;
     this.globe.setProgress(progress);
+  }
+
+  /** The words turn light as they are spoken. */
+  markSpoken(entry, current, placeMs) {
+    const spoken = this.drawn.get(entry?.key)?.item.querySelector(".spoken");
+    const to = spoken ? spokenTo(entry.text, current, placeMs) : null;
+    if (to === null || spoken.textContent.length === to) return;
+    spoken.textContent = entry.text.slice(0, to);
+    spoken.nextElementSibling.textContent = entry.text.slice(to);
+    this.bringIntoView($("talk"), spoken);
   }
 
   /** Tell the globe where its button is. */
@@ -174,13 +184,11 @@ export class View {
 const WORDS = { waiting: "waits", done: "done", confirm: "asks you", failed: "did not manage it", stopped: "stopped", lost: "was cut off", unknown: "may not have been asked" };
 const activity = (step) => (step.state === "working" ? step.activity || "at work" : WORDS[step.state] ?? step.activity);
 
-/** The answer; while it is read out, the sentence that is heard now stands out from what is still to come. */
-function sentences(entry, now) {
-  if (!now) return [entry.text];
-  const from = entry.text.indexOf(now.text);
-  if (from < 0) return [entry.text];
-  const end = from + now.text.length;
-  return [make("span", "", entry.text.slice(0, from)), make("span", "now", now.text), make("span", "ahead", entry.text.slice(end))];
+/** The answer in two pieces: what was spoken aloud, and what was not (yet). In one piece when that makes no difference. */
+function spokenAndNot(entry, now) {
+  const to = now ? spokenTo(entry.text, now, 0) : entry.saidTo;
+  if (to === null) return [entry.text];
+  return [make("span", now ? "spoken" : "", entry.text.slice(0, to)), make("span", "unspoken", entry.text.slice(to))];
 }
 
 /** How much of the answer has been spoken, 0 to 1, by the seconds of its sounds. */

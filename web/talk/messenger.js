@@ -41,7 +41,7 @@ export class Messenger {
     await this.outbox.put(this.list.get(key));            // before it leaves: after a crash it counts as sent
     let turn;
     try {
-      const with_ = { key, session: this.keep.session(), speak: entry.aloud, device: this.device, agent: entry.to?.id };
+      const with_ = { key, session: this.keep.session(), speak: entry.aloud, device: this.device, agent: entry.to?.id, over: entry.over };
       turn = entry.samples
         ? await this.link.hear(toWav(entry.samples), { ...with_, startedMsAgo: Math.max(0, Math.round(this.clock.now() - entry.speechBegan)) })
         : await this.link.say(entry.typed, with_);
@@ -87,6 +87,13 @@ export class Messenger {
         if (turn.version === entry.version) await this.clock.sleep(250);      // a server that does not wait
       }
     } finally { this.following.delete(key); }
+  }
+
+  /** Something about a finished turn has changed: how far it was heard. */
+  async lookAgain(key) {
+    const entry = this.list.get(key);
+    if (!entry?.id) return;
+    try { this.move(key, await this.link.turn(entry.id, entry.version)); } catch { /* we keep our own estimate */ }
   }
 
   move(key, turn) {

@@ -32,7 +32,8 @@ export function readWav(buffer) {
 
 const SILENT_SHARE = 0.02;                // of the loudest moment: -34 dB, below it there is no speech
 const BEFORE_S = 0.04;                    // of the silence round a sentence that stays: soft consonants live there
-export const AFTER_S = 0.09;
+const AFTER_S = 0.09;
+const CUT_MS = 120;                       // a word that was heard for less than this was not heard
 
 /** The sentence without the silence round it: voices put very different pauses there, and the first sound should not
     begin with one. `cut` is what was taken away at the beginning, in seconds. */
@@ -95,10 +96,13 @@ export class Mouth {
   /** Hold it, as somebody has begun to speak. */
   pause() { if (this.sound) { this.rests(); this.element.pause(); } }
 
-  /** It was only a noise: a little back, and on. */
-  resume() {
+  /** It was only a noise: on, from the beginning of the word that was cut, or a little before when `words` (as
+      [[start_ms, end_character], ...]) are not known. */
+  resume(words = null) {
     if (!this.sound) return;
-    this.element.currentTime = Math.max(0, this.element.currentTime - 0.4);
+    const at = this.placeMs - CUT_MS;
+    const start = words?.findLast(([startMs]) => startMs <= at)?.[0] ?? at - 300;
+    this.element.currentTime = Math.max(0, start / 1000 - this.sound.cut);
     this.element.play().then(() => this.sounds(), () => this.finish("blocked"));
   }
 
@@ -106,6 +110,9 @@ export class Mouth {
 
   /** The seconds of this sentence that have been played. */
   get seconds() { return this.sound ? this.element.currentTime : 0; }
+
+  /** The same as a place in the file that the orchestrator sent, in ms. */
+  get placeMs() { return this.sound ? Math.round((this.element.currentTime + this.sound.cut) * 1000) : 0; }
 
   piece() {
     const { rate, samples } = this.sound;

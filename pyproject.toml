@@ -1,6 +1,6 @@
 [project]
 name = "orchestrator-app"
-version = "0.3.0"
+version = "0.3.1"
 description = "Talk to a home orchestrator from an iPhone or a Mac, in a plain web page"
 readme = "README.md"
 requires-python = ">=3.12"

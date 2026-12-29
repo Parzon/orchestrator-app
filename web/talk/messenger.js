@@ -16,7 +16,7 @@ export class Messenger {
   constructor({ list, link, outbox, clock, keep, device, on }) {
     Object.assign(this, { list, link, outbox, clock, keep, device, on });
     this.online = true;
-    this.wrong = null;                          // why there is no connection: network, tailscale, service
+    this.wrong = null;                          // why there is no connection, see link.js
     this.awake = true;
     this.following = new Set();
     this.failures = 0;
@@ -177,7 +177,7 @@ export class Messenger {
   async lookForLink() {
     if (this.looking) return;
     this.looking = true;
-    while (!this.online) {
+    while (!this.online && this.wrong !== "login") {        // after a login the page begins anew
       await this.clock.sleep(LOOK_AGAIN_MS[Math.min(this.failures, LOOK_AGAIN_MS.length - 1)]);
       this.failures += 1;
       const { wrong } = await this.link.health();

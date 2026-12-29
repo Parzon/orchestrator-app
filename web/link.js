@@ -7,17 +7,22 @@ const TURN_WAIT_SECONDS = 8;                                // shorter: a link t
                                                            // Wi-Fi to mobile data is noticed only when time is up
 const SLACK_MS = 4000;
 
-/** `why`: "network" (this device has none), "tailscale" (the way to the server is closed), or "service" (the server
-    is there, the orchestrator is not). */
+/** `why`: "network" (this device has none), "tailscale" or "server" (the way there is closed), "service" (the server is
+    there, the orchestrator is not), or "login" (the door in front of it wants a login; nothing was lost). */
 export class Unreachable extends Error {
   constructor(why = "tailscale") { super("The orchestrator cannot be reached."); this.why = why; }
 }
 
-const isHere = () => /^(127\.|localhost$)/.test(globalThis.location?.hostname ?? "");
-const whyLost = () => (globalThis.navigator?.onLine === false ? "network" : isHere() ? "service" : "tailscale");
+const host = () => globalThis.location?.hostname ?? "";
+const isHere = () => /^(127\.|localhost$)/.test(host());
+const whyLost = () => (globalThis.navigator?.onLine === false ? "network" : isHere() ? "service" : host().endsWith(".ts.net") ? "tailscale" : "server");
 
 export class Link {
-  constructor(fetcher = (...given) => fetch(...given)) { this.fetcher = fetcher; this.waits = new Set(); }
+  constructor(fetcher = (...given) => fetch(...given)) {
+    this.fetcher = fetcher;
+    this.waits = new Set();
+    this.door = null;                                       // { panel }: where the login in front of us has its pages
+  }
 
   /** The network has changed: what waits on the old one is given up now and asked again. */
   hurry() { for (const wait of this.waits) wait.abort(); }
@@ -31,6 +36,8 @@ export class Link {
     try {
       response = await this.fetcher(path, { method, headers, body, cache: "no-store", signal: wait.signal });
     } catch { throw new Unreachable(whyLost()); } finally { clearTimeout(timer); this.waits.delete(wait); }
+    if (response.headers.has("x-front-door")) this.door = { panel: response.headers.get("x-front-door-panel") };
+    if (response.status === 401) throw new Unreachable("login");
     if ([502, 503, 504].includes(response.status) && !(response.headers.get("content-type") ?? "").includes("json")) throw new Unreachable("service");
     return response;
   }

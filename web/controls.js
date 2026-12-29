@@ -3,12 +3,14 @@
 const $ = (id) => document.getElementById(id);
 const TAP_MS = 320;                         // shorter than this is a tap: listen until the next one
 const KEYBOARD_PX = 140;                    // the bars of the browser take less from the height, a keyboard takes more
+const LOGIN_AGAIN_MS = 30_000;
 const TOO_SOON_MS = 450;                    // a finger that was on its way to the globe must not answer a question
 
 export function connectControls({ talk, link, stayAwake }) {
   connectGlobe(talk);
   connectKeys(talk);
   connectTyping(talk);
+  connectLogin(talk);
   connectSheet({ talk, link });
 
   for (const kind of ["pointerup", "click", "keydown"]) document.addEventListener(kind, () => { talk.touched(); void stayAwake(); }, { capture: true, passive: true });
@@ -42,7 +44,7 @@ function connectGlobe(talk) {
   const globe = $("globe");
   let down = null;
   let touchedAt = -Infinity;
-  const start = () => { if (talk.take) { talk.finish(); return null; } void talk.press(); return { at: performance.now() }; };
+  const start = () => { if (talk.messenger.wrong === "login") return null; if (talk.take) { talk.finish(); return null; } void talk.press(); return { at: performance.now() }; };
   const end = () => {
     touchedAt = performance.now();
     if (!down) return;
@@ -73,6 +75,21 @@ function connectGlobe(talk) {
     if (event.detail !== 0 || performance.now() - touchedAt < 1500) return;      // or the click that follows a touch
     if (talk.take) talk.finish(); else { void talk.press(); talk.keepOn(); }
   });
+}
+
+/** The door in front of the server wants a login. It has its page at our own address, and brings us back here. */
+function connectLogin(talk) {
+  const isBusy = () => talk.take || talk.speaker.isSpeaking || $("text").value;
+  const go = () => { if (talk.messenger.wrong === "login") location.replace(location.pathname + location.search); };
+  const byItself = () => {
+    if (talk.messenger.wrong !== "login" || isBusy()) return;
+    let last = 0;
+    try { last = Number(sessionStorage.getItem("login")); sessionStorage.setItem("login", String(Date.now())); } catch { return; }
+    if (Date.now() - last > LOGIN_AGAIN_MS) go();                                       // never round and round
+  };
+  setInterval(byItself, 1000);
+  $("globe").addEventListener("click", go);
+  $("line").addEventListener("click", go);
 }
 
 /** On a computer: hold the space bar to talk, Escape to stop. */
@@ -128,6 +145,9 @@ function connectSheet({ talk, link }) {
   const sheet = $("sheet");
   $("more").addEventListener("click", async () => {
     sheet.showModal();
+    $("door").hidden = !link.door;
+    $("panel").hidden = !link.door?.panel;
+    if (link.door?.panel) $("panel").href = link.door.panel;
     try { showAgents(await link.agents()); } catch (error) { $("agents").replaceChildren(Object.assign(document.createElement("li"), { className: "quiet", textContent: error.message })); }
   });
   $("close").addEventListener("click", () => sheet.close());

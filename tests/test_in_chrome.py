@@ -310,6 +310,31 @@ def test_words_survive_a_closed_app_without_a_server(start, door, pretend):
     again.server_close()
 
 
+def test_the_login_in_front_costs_no_words(start, door, pretend):
+    chrome = start("today", 25.0)
+    chrome.until("Boolean(navigator.serviceWorker.controller)")
+    door.wants_login = True
+    chrome.run(f"{TALK}.type('What is on today?'), 1")
+    chrome.until("document.title === 'Login'")  # the page of the door, not our kept copy
+    door.wants_login = False
+    chrome.call("Page.reload")
+    chrome.until(f"globalThis.orchestratorApp && {LAST}?.id", 20)
+    assert pretend.received.typed == ["What is on today?"]
+
+
+def test_other_pages_of_the_same_address_are_left_alone(start, door):
+    chrome = start(30.0)
+    chrome.until("Boolean(navigator.serviceWorker.controller)")
+    chrome.run(
+        "fetch('/panel/api/state').catch(() => {}), fetch('/demo/script.json').then((response) => response.text())"
+    )
+    kept = chrome.run(
+        "caches.open('app').then((cache) => cache.keys()).then((keys) => keys.map((key) => new URL(key.url).pathname))"
+    )
+    assert "/app.js" in kept
+    assert not [path for path in kept if path.startswith(("/panel", "/demo", "/api", "/front-door"))]
+
+
 @pytest.mark.parametrize("delay_seconds", [0.05, 0.15])
 def test_over_a_slow_way_every_sentence_is_heard(start, door, pretend, delay_seconds):
     chrome = start("today", 25.0)

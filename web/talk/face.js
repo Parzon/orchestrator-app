@@ -8,7 +8,7 @@ const NO_MIC = {
   untouched: "Tap to begin",
 };
 
-const NO_LINK = { network: "This device has no network", tailscale: "Turn on Tailscale", service: "The server is there, but the orchestrator does not answer" };
+const NO_LINK = { network: "This device has no network", tailscale: "Turn on Tailscale", server: "The server cannot be reached", login: "Tap to log in again", service: "The server is there, but the orchestrator does not answer" };
 
 /** { look: "ready" | "hearing" | "thinking" | "speaking" | "needs" | "off", line, detail } */
 export function faceOf({ mic, take, free, running, online, wrong, blocked, hint, speaking, entry }) {

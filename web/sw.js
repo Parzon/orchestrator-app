@@ -1,5 +1,6 @@
-// Lets the app open without a connection, so that it can say so and keep your words. Always the newest file when the
-// orchestrator answers; the kept copy only when it does not. Never touches /api: answers are never kept here.
+// Lets the app open without a connection, so that it can say so and keep your words. It answers for the files of the
+// app below and for nothing else on this address: not for /api, not for other pages that live here, such as /panel/.
+// Always the newest file when the orchestrator answers; the kept copy only when it does not.
 
 const KEPT = "app";
 const FILES = ["./", "app.css", "app.js", "controls.js", "keep.js", "link.js", "mouth.js", "outbox.js", "app.webmanifest",
@@ -15,21 +16,25 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+const PATHS = new Set(FILES.map((file) => new URL(file, self.registration.scope).pathname));
+const LASTING = /\.(safetensors|woff2)$/;                   // big, and never changed under the same name
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname === "/health") return;
-  event.respondWith(newest(request));
+  const { origin, pathname } = new URL(request.url);
+  if (request.method !== "GET" || origin !== location.origin || !PATHS.has(pathname)) return;
+  event.respondWith(LASTING.test(pathname) ? kept(pathname).then((copy) => copy ?? newest(request, pathname)) : newest(request, pathname));
 });
 
-async function newest(request) {
-  const cache = await caches.open(KEPT);
+const kept = async (pathname) => (await caches.open(KEPT)).match(pathname);
+
+async function newest(request, pathname) {
   try {
     const response = await fetch(request, { signal: AbortSignal.timeout(4000) });
     if (response.status < 500) {
-      if (response.ok) await cache.put(new URL(request.url).pathname, response.clone());
+      if (response.ok) await (await caches.open(KEPT)).put(pathname, response.clone());      // a login page is not ok
       return response;
     }
   } catch { /* no connection: the kept copy below */ }
-  return (await cache.match(new URL(request.url).pathname)) ?? new Response("The orchestrator cannot be reached.", { status: 503 });
+  return (await kept(pathname)) ?? new Response("The orchestrator cannot be reached.", { status: 503 });
 }

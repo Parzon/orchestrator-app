@@ -52,6 +52,8 @@ class Door(ThreadingHTTPServer):
         self.pretend = pretend
         self.delay_seconds = 0.0
         """How long every answer is held back: the way from a phone on mobile data."""
+        self.wants_login = False
+        """Answer like the login in front of the real one: 401 to everything, with its page for addresses of pages."""
         self.lose_next_answer = False
         """Take the next speech but hang up before answering, as when the connection breaks at the worst moment."""
 
@@ -84,11 +86,21 @@ class _Handler(BaseHTTPRequestHandler):
                 f"localhost:{self.server.port}",
             ):
                 raise RefusedError(403, "this host name is not allowed")
+            if self.server.wants_login:
+                self._login(urlsplit(self.path).path)
+                return
             how(urlsplit(self.path))
         except RefusedError as error:
             self._json({"error": str(error)}, error.status)
         except UnknownError as error:
             self._json({"error": str(error)}, 404)
+
+    def _login(self, path: str) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.command == "POST" or path == "/health" or path.startswith("/api/"):
+            self._json({"error": "Please log in again."}, 401)
+        else:
+            self._send(401, TYPES[".html"], b"<!doctype html><title>Login</title><p>Please log in")
 
     def _get(self, url: Any) -> None:
         pretend = self.server.pretend
@@ -164,6 +176,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, kind: str, body: bytes) -> None:
         self.send_response(status)
+        if self.server.wants_login:
+            self.send_header("X-Front-Door", "login")
         for name, text in {**SECURITY, "Content-Type": kind, "Content-Length": str(len(body))}.items():
             self.send_header(name, text)
         self.end_headers()

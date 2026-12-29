@@ -74,7 +74,7 @@ test("the app is killed with words that were not sent, or were on their way: the
 
 test("it says what is wrong: no network, Tailscale, or the service", async () => {
   const made = await world();
-  for (const [why, words] of [["tailscale", /^Turn on Tailscale$/], ["network", /no network/], ["service", /does not answer/]]) {
+  for (const [why, words] of [["tailscale", /^Turn on Tailscale$/], ["network", /no network/], ["service", /does not answer/], ["server", /cannot be reached/], ["login", /log in again/]]) {
     made.link.why = why;
     await gone(made);
     await made.clock.pass(9000);
@@ -156,4 +156,33 @@ test("the link: errors in words, a proxy without its service is no connection", 
   assert.equal(await answering(409, "{}").claim(1, "x"), false);
   assert.deepEqual(await answering(503, '{"error":"no"}').health(), { wrong: "service", remembers: false });
   assert.deepEqual(await answering(200, '{"remembers_keys":true}').health(), { wrong: null, remembers: true });
+});
+
+test("a door that wants a login: words and turns are kept, and nobody keeps knocking", async () => {
+  const first = await world();
+  await first.hold();
+  await first.link.update("t1", { heard: "x", state: "working" });
+  first.link.why = "login";
+  await gone(first);
+  const knocks = first.link.named("turn").length;
+  await first.hold();
+  assert.equal(first.outbox.kept.size, 1);
+  await first.clock.pass(60_000);
+  assert.equal(first.link.named("turn").length, knocks);
+  assert.equal(first.talk.messenger.wrong, "login");
+  first.link.there = true;                                                    // logged in: the page begins anew
+  first.clock.time -= 60_000;
+  const second = await world({ storage: first.storage, outbox: first.outbox, clock: first.clock, link: first.link });
+  assert.equal(second.link.named("hear").length, 2);
+  assert.ok(second.talk.list.withId("t1"), "the turn from before is on the screen again");
+});
+
+test("the link: 401 is a login and not an answer, and the door says where its pages are", async () => {
+  const link = new Link(async () => new Response('{"error":"Please log in again."}', { status: 401, headers: { "content-type": "application/json", "x-front-door": "login" } }));
+  await assert.rejects(link.say("x", {}), (error) => error instanceof Unreachable && error.why === "login");
+  await assert.rejects(link.sound("t", 0), Unreachable);
+  assert.equal((await link.health()).wrong, "login");
+  const inside = new Link(async () => new Response("{}", { headers: { "content-type": "application/json", "x-front-door": "in", "x-front-door-panel": "/panel/" } }));
+  await inside.health();
+  assert.deepEqual(inside.door, { panel: "/panel/" });
 });

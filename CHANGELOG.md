@@ -2,6 +2,11 @@
 
 What changed for someone using this. Newest first.
 
+## 0.3.1
+- Works behind a login (front-door): when it has expired, no words are lost, and the app goes to the login and back.
+- Says "Turn on Tailscale" only on a Tailscale address.
+- Without a connection only the app's own files are answered from the phone.
+
 ## 0.3.0
 - Soft sounds: listening, sent, working, a result, nothing heard, trouble, closed. With a switch.
 - What an agent does is shown and no longer spoken.

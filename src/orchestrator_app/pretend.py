@@ -19,6 +19,20 @@ def _iso(moment: datetime) -> str:
     return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+LISTENING = ("mhm", "okay", "right", "yeah")
+"""Words that say "I am listening". Over an answer they are not meant for anybody."""
+
+
+def _event(turn: dict[str, Any]) -> str:
+    """What the page shows or makes a sound for, as the real orchestrator names it."""
+    state = turn["state"]
+    if state in ("done", "failed", "stopped"):
+        return str(turn.get("ended_as") or state)
+    if state == "confirm":
+        return "asking"
+    return "answering" if turn["text"] else "working" if state == "working" else "sent"
+
+
 class UnknownError(Exception):
     """There is no such turn, sound or question."""
 
@@ -108,7 +122,7 @@ class Pretend:
             turn = self._begin(state="hearing")
             self._keys[query.get("key", "")] = turn["id"]
         words = part["heard"] if heard is None else heard
-        self._in_background(lambda: self._understand(turn, words, part))
+        self._in_background(lambda: self._understand(turn, words, part, query))
         return self.view(turn["id"])
 
     def say(self, text: str, key: str = "", agent: str = "") -> dict[str, Any]:
@@ -130,7 +144,7 @@ class Pretend:
                 raise UnknownError("there is no turn with this id")
             turn = self._turns[turn_id]
             self._changed.wait_for(lambda: turn["version"] > after, timeout=wait)
-            return json.loads(json.dumps(turn))  # type: ignore[no-any-return]
+            return json.loads(json.dumps({**turn, "event": _event(turn)}))  # type: ignore[no-any-return]
 
     def sound(self, turn_id: str, number: int, wait: float = 0.0) -> bytes:
         """The WAV file of one sentence, as soon as it is there. Raises UnknownError when it does not come in time."""
@@ -212,6 +226,8 @@ class Pretend:
             "problem": None,
             "news": None,
             "more": False,
+            "interrupted": False,
+            "said_to": None,
             **values,
         }
         self._turns[turn["id"]] = turn
@@ -235,11 +251,21 @@ class Pretend:
         parts: list[dict[str, Any]] = self._script["turns"]
         return max(parts, key=lambda part: len(words & set(re.findall(r"\w+", part["heard"].lower()))))
 
-    def _understand(self, turn: dict[str, Any], words: str, part: dict[str, Any]) -> None:
+    def _understand(
+        self, turn: dict[str, Any], words: str, part: dict[str, Any], query: Mapping[str, str]
+    ) -> None:
         self._sleep(0.4)
+        over = self._turns.get(query.get("over", ""))
         if not words:
-            self._change(turn, state="done", sounds_complete=True)
-        elif self._change(turn, heard=words, state="thinking"):
+            self._change(turn, state="done", ended_as="nothing-heard", sounds_complete=True)
+            return
+        if over is not None and words in LISTENING:
+            self._change(turn, heard=words, state="done", ended_as="no-answer", sounds_complete=True)
+            return
+        if over is not None:
+            before = " ".join(sound["text"] for sound in over["sounds"][: int(query["over_n"])])
+            self._change(over, interrupted=True, said_to=len(before) + int(query["over_ms"]) // 80)
+        if self._change(turn, heard=words, state="thinking"):
             self._play(turn, part)
 
     def _play(self, turn: dict[str, Any], part: dict[str, Any]) -> None:

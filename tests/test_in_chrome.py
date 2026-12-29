@@ -71,8 +71,11 @@ def start(door: Door, tmp_path: Path) -> Iterator:
         chrome.screen(
             *size, scale=1, mobile=size[0] < 1300
         )  # few pixels: the globe is drawn without a graphics card
-        if before:
-            chrome.call("Page.addScriptToEvaluateOnNewDocument", source=before)
+        # by hand is the plainest way to talk; tests of hands-free say so themselves
+        chrome.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source=before if "version: 2" in before else BY_HAND + before,
+        )
         chrome.open(f"http://127.0.0.1:{door.port}/{query}")
         if not home:
             chrome.run("orchestratorApp.page.talk()")
@@ -208,7 +211,9 @@ def test_noise_alone_is_never_sent(start, pretend):
     assert pretend.received.speech == []
 
 
-FREE = "localStorage.setItem('settings', JSON.stringify({ free: true }));"
+# hands-free, but the microphone rests while the answer is spoken
+FREE = "localStorage.setItem('settings', JSON.stringify({ version: 2, free: true, interrupt: false }));"
+BY_HAND = "localStorage.setItem('settings', JSON.stringify({ version: 2, free: false, interrupt: false }));"
 RAW_ECHO = """
 const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 navigator.mediaDevices.getUserMedia = async (wanted) => {
@@ -219,7 +224,7 @@ navigator.mediaDevices.getUserMedia = async (wanted) => {
   player.addEventListener('playing', () => { context.createMediaStreamSource(player.captureStream()).connect(delay); globalThis.echoes = (globalThis.echoes ?? 0) + 1; });
   return out.stream;
 };
-localStorage.setItem('settings', JSON.stringify({ free: true, interrupt: true }));
+localStorage.setItem('settings', JSON.stringify({ version: 2, free: true, interrupt: true }));
 """
 
 
@@ -240,6 +245,41 @@ def test_it_does_not_interrupt_itself_even_with_a_raw_echo(start, pretend, busy)
     chrome.until(f"!{TALK}.speaker.isSpeaking && {LAST}.state === 'done'", 40)
     assert played_twice(pretend)
     assert len(pretend.received.speech) == 1
+
+
+# what a canceller leaves over: a tenth. Nobody could be heard through the raw one, which is as loud as he is
+REST_OF_ECHO = RAW_ECHO.replace("gain.gain.value = 0.6", "gain.gain.value = 0.1")
+
+
+def test_he_speaks_over_the_answer(start, pretend):
+    """It stops, the first word is kept, and it knows how far it was heard."""
+    pretend.next_heard = ["What is in the news this morning?", "No wait, tell me about tomorrow instead."]
+    chrome = start(1.0, "today", 5.5, "interrupt", 40.0, before=REST_OF_ECHO)
+    chrome.tap("#globe")
+    chrome.until(f"{TALK}.held", 30)
+    assert chrome.run("document.getElementById('player').paused") is True
+    assert "Listening to you" in chrome.run("document.getElementById('line').innerText")
+    chrome.until(f"{TALK}.list.all().length === 2 && {TALK}.list.all()[0].saidTo !== null", 20)
+    sound, query = pretend.received.speech[1]
+    spoken = len(speech("interrupt")) / RATE
+    assert spoken - 0.25 < seconds_of(sound) < spoken + 1.0
+    first = chrome.run(f"{TALK}.list.all()[0].id")
+    assert (query["over"], query["over_n"] in ("0", "1"), int(query["over_ms"]) > 200) == (first, True, True)
+    text = chrome.run("document.querySelector('#entries > li .said').innerHTML")
+    assert "unspoken" in text
+    assert "You interrupted here" in chrome.run("document.getElementById('talk').innerText")
+
+
+def test_a_mhm_does_not_end_the_answer(start, pretend):
+    pretend.next_heard = ["What is in the news this morning?", "mhm"]
+    chrome = start(1.0, "today", 5.5, "yes", 40.0, before=REST_OF_ECHO)
+    chrome.tap("#globe")
+    chrome.until(f"{TALK}.held", 30)
+    chrome.until(
+        f"!{TALK}.held && {TALK}.speaker.isSpeaking && !document.getElementById('player').paused", 20
+    )
+    chrome.until(f"!{TALK}.speaker.isSpeaking && {TALK}.list.all().length === 1", 30)
+    assert played_twice(pretend)
 
 
 def test_a_touch_interrupts_and_listens(start, pretend):

@@ -3,7 +3,7 @@
 :root { --work: var(--magenta); --need: var(--amber); --broke: #ff6a5e; --home-globe: 132px; }
 body:not(.home) #home, body:not(.home) #middle { display: none; }
 body.home #talk, body.home footer, body.home #line, body.home #to-home, body.home #fresh, body.home #voice { display: none; }
-body.home > header { position: absolute; z-index: 2; top: env(safe-area-inset-top); right: calc(var(--edge) - 10px); padding: 0; }
+body.home > header { position: absolute; z-index: 2; top: env(safe-area-inset-top); right: 10px; padding: 0; }
 body.home #mic span { position: absolute; clip-path: inset(50%); } body.home #mic { min-width: 44px; justify-content: center; }
 #to-home { margin-left: -12px; }
 
@@ -42,7 +42,7 @@ body.home #globe { left: calc(var(--home-x, 50vw) - var(--home-globe) / 2); top:
 #card h3 { margin: 18px 0 4px; font-size: 15px; font-weight: 400; color: var(--dim); }
 #card-results { list-style: none; padding: 0; } #card-results li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 16px; } #card-results .asked { color: var(--dim); font-size: 14.5px; }
 
-@media (min-width: 1280px) and (min-height: 700px) {
+@media (min-width: 1400px) and (min-height: 780px) {
   :root { --home-globe: min(330px, 40dvh); }
   #home { position: relative; padding: 0; } #ring { position: absolute; inset: 24px 0; margin: 0; }
   #facts { position: absolute; z-index: 1; left: 56px; top: 44px; width: 340px; padding: 0; pointer-events: none; } #title { font-size: 36px; line-height: 1.22; text-wrap: balance; } #summary { margin: 12px 0 0; font-size: 18px; line-height: 1.5; }

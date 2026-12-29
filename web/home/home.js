@@ -4,12 +4,13 @@
 
 import { crewOf, headlineOf, howLong, linesOf, WORDS } from "./crew.js";
 import { NO_LINK } from "../talk/face.js";
-import { make } from "../screen/parts.js";
+import { isWide, make } from "../screen/parts.js";
 import { nearest, placesOf } from "./ring.js";
 
 const $ = (id) => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
 const NARROW = { ring: 1.32, spread: 88, mostRow: 46 };          // the ring in radii of the globe; the rest in points
+const MIDDLE = { ring: 1.32, spread: 140, mostRow: 56 };
 const WIDE = { ring: 1.26, spread: 226, mostRow: 66 };
 const TRAVEL_MS = 520;
 
@@ -68,7 +69,7 @@ export class Home {
   get size() {
     const box = $("ring").getBoundingClientRect();
     const globe = $("globe").getBoundingClientRect().width * 0.43;
-    const { ring, spread, mostRow } = box.width >= 760 ? WIDE : NARROW;
+    const { ring, spread, mostRow } = isWide() ? WIDE : box.width >= 600 ? MIDDLE : NARROW;
     return { width: box.width, height: box.height, ring: globe * ring, spread: Math.min(spread, box.width / 2 - 100), mostRow, globe };
   }
 

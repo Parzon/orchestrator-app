@@ -1,5 +1,8 @@
 // Small pieces of the page that several screens use.
 
+/** A desktop with room beside the ring. The same words stand in home.css. */
+export const isWide = () => matchMedia("(min-width: 1400px) and (min-height: 780px)").matches;
+
 export function make(name, className, ...children) {
   const made = document.createElement(name);
   if (className) made.className = className;

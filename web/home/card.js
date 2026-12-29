@@ -1,7 +1,7 @@
 // One agent: what it does, how it is, three things to ask, its last results, and a way to talk to it alone.
 // On a phone a sheet from below, on a wide screen a column at the side of the ring.
 
-import { folded, make } from "../screen/parts.js";
+import { folded, isWide, make } from "../screen/parts.js";
 import { markdown } from "../screen/markdown.js";
 import { WORDS, howLong } from "./crew.js";
 
@@ -26,7 +26,7 @@ export class Card {
     this.fill(member);
     if (card.open) return;
     this.openedAt = this.clock.now();
-    if (innerWidth >= 900) card.show(); else card.showModal();
+    if (isWide()) card.show(); else card.showModal();
   }
 
   /** The agents have changed: what is open follows. */

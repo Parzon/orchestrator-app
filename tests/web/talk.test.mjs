@@ -296,6 +296,29 @@ test("a result of slow work waits its turn, is claimed, and is read once", async
   assert.equal(made.keep.newsSeen(), 7);
 });
 
+test("a result does not speak while an answer is awaited, and stands last on the screen", async () => {
+  const made = await world();
+  await made.hold();
+  await made.link.update("t1", { heard: "x", state: "working" });
+  made.link.items = [made.link.begin({ kind: "work", news: 1, at: new Date(made.clock.now() - 3_600_000).toISOString(), ...answer("Ready.") })];
+  made.link.wake();
+  await settle();
+  assert.equal(made.mouth.played.length, 0);
+  assert.equal(made.talk.list.last.text, "Ready.");
+  await made.link.update("t1", answer("One."));
+  await made.mouth.end();
+  assert.deepEqual(made.mouth.played, ["t1/0", "t2/0"]);
+});
+
+test("results from days ago are shown to a new device, not read out", async () => {
+  const made = await world();
+  made.link.items = [made.link.begin({ kind: "work", news: 1, at: new Date(made.clock.now() - 48 * 3_600_000).toISOString(), ...answer("Old.") })];
+  made.link.wake();
+  await settle();
+  assert.equal(made.talk.list.last.text, "Old.");
+  assert.equal(made.mouth.played.length, 0);
+});
+
 test("a result that another device has claimed is shown, not read", async () => {
   const made = await world();
   made.link.claims = false;

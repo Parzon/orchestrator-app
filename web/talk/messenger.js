@@ -4,13 +4,14 @@
 // got them already.
 
 import { toWav } from "../ear/wav.js";
-import { FRESH_MS, absorb, entryOfTurn, isSettled } from "./entries.js";
+import { FRESH_MS, absorb, entryOfResult, entryOfTurn, isSettled } from "./entries.js";
 import { Unreachable } from "../link.js";
 
 const LOOK_AGAIN_MS = [500, 1000, 2000, 4000];
 
 export class Messenger {
-  /** `on.link(online)` when the connection comes or goes; `on.news(entry)` for a result nobody has heard;
+  /** `on.link(online)` when the connection comes or goes; `on.news(entry, isKnown)` for a result nobody has heard;
+      `on.aloud()` says whether to read such a result out;
       `on.moved(before, after)` whenever an entry has changed. */
   constructor({ list, link, outbox, clock, keep, device, on }) {
     Object.assign(this, { list, link, outbox, clock, keep, device, on });
@@ -132,8 +133,8 @@ export class Messenger {
   takeNews(turn) {
     const known = this.list.withId(turn.id);
     if (known) this.list.change(known.key, absorb(known, turn));
-    else this.list.put(entryOfTurn(turn, this.clock.now()));
-    this.on.news(this.list.withId(turn.id));
+    else this.list.put(entryOfResult(turn, this.clock.now(), this.on.aloud()));
+    this.on.news(this.list.withId(turn.id), Boolean(known));
   }
 
   setAwake(awake) {

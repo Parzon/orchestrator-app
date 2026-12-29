@@ -2,6 +2,8 @@
 
 export const SETTLED = ["done", "failed", "stopped"];
 export const FRESH_MS = 120_000;                   // older speech is not sent by itself: the wish may be over
+const STALE_RESULT_MS = 12 * 3_600_000;            // an older result is shown but not read out: a new device would tell
+                                                   // the story of the last two weeks
 
 /** `key` is ours and exists before the orchestrator has given the turn an id. */
 export function newEntry(key, at, { by, samples = null, text = "", speechBegan = at }) {
@@ -16,6 +18,12 @@ export function newEntry(key, at, { by, samples = null, text = "", speechBegan =
 
 /** An entry for a turn that already exists on the server. */
 export const entryOfTurn = (turn, at) => absorb({ ...newEntry(turn.id, at, { by: "server" }), at: Date.parse(turn.at) || at }, turn);
+
+/** An entry for a result of slow work: it belongs where the talk is now, not where the work began. */
+export function entryOfResult(turn, now, aloud) {
+  const began = Date.parse(turn.at) || now;
+  return { ...entryOfTurn(turn, now), at: now, aloud: aloud && now - began < STALE_RESULT_MS };
+}
 
 /** The entry with what the orchestrator says about it now. An older answer that arrives late changes nothing. */
 export function absorb(entry, turn) {
@@ -49,9 +57,14 @@ export const nextSound = (entry) => (entry.aloud && !isDoubtful(entry) ? entry.s
 /** Nothing more will be said for this entry. */
 export const isSpoken = (entry) => !nextSound(entry) && (!entry.aloud || entry.soundsComplete || isSettled(entry));
 
-/** Who speaks next: the answer to what was said last, then questions that wait, then results of slow work. */
+/** The owner has asked something and the answer is still being made. */
+const isAwaited = (entry) => entry.kind === "turn" && entry.by !== "server" && !isSettled(entry) && entry.state !== "confirm" && ["sending", "arrived"].includes(entry.delivery);
+
+/** Who speaks next: the answer to what was said last, then questions that wait, then results of slow work, and these
+    never while an answer is awaited. */
 export function nextToSpeak(entries) {
-  const waiting = entries.filter((entry) => nextSound(entry));
+  const awaited = entries.some(isAwaited);
+  const waiting = entries.filter((entry) => nextSound(entry) && !(awaited && entry.news !== null));
   const rank = (entry) => (entry.kind === "turn" && entry.state !== "confirm" ? 0 : entry.confirm ? 1 : 2);
   return waiting.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? b.at - a.at : a.at - b.at))[0] ?? null;
 }

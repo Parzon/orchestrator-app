@@ -32,7 +32,7 @@ export class Talk {
     this.blocked = false;               // the browser wants a touch before it plays
     this.list = new EntryList(() => this.changed());
     this.messenger = new Messenger({ list: this.list, link, outbox, clock, keep, device, on: {
-      link: () => this.changed(), news: (entry) => this.newsCame(entry), moved: (before, after) => this.moved(before, after) } });
+      link: () => this.changed(), aloud: () => this.settings.voice, news: (entry, isKnown) => this.newsCame(entry, isKnown), moved: (before, after) => this.moved(before, after) } });
     this.speaker = new Speaker({ list: this.list, mouth, link, device, mayStart: () => this.mayAnswer(), on: {
       starts: () => this.beforeSpeaking(), silent: (entry) => this.afterSpeaking(entry), blocked: () => { this.blocked = true; this.changed(); } } });
   }
@@ -244,8 +244,8 @@ export class Talk {
     if (entry.over) this.mouth.resume();
   }
 
-  newsCame(entry) {
-    if (this.settings.voice && !entry.playedAny) this.list.change(entry.key, { aloud: true });
+  newsCame(entry, isKnown) {
+    if (isKnown && this.settings.voice && !entry.playedAny) this.list.change(entry.key, { aloud: true });
     void this.speaker.go();
   }
 

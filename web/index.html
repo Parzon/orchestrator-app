@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Orchestrator</title>
-<meta name="description" content="Talk to your orchestrator">
+<title>Captain</title>
+<meta name="description" content="Talk to the Captain">
 <meta name="theme-color" content="#05080a">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Orchestrator">
+<meta name="apple-mobile-web-app-title" content="Captain">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="app.webmanifest">
@@ -17,26 +17,35 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/B612-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="home.css">
 </head>
-<body class="empty" data-look="off">
+<body class="home empty" data-look="off">
 <canvas id="glow" aria-hidden="true"></canvas>
 
 <header>
+  <button id="to-home" class="icon" type="button" aria-label="All agents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
   <button id="mic" type="button" aria-label="Microphone open. Turn it off"><i aria-hidden="true"></i><span>Microphone open</span></button>
   <nav>
     <button id="fresh" class="icon" type="button" aria-label="New conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="voice" class="icon" type="button" aria-pressed="true" aria-label="Speak the answers">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.2 9a4.2 4.2 0 0 1 0 6M17.8 6.4a8 8 0 0 1 0 11.2"/><path class="no" d="m15.5 9.5 5 5m0-5-5 5"/></svg>
     </button>
-    <button id="more" class="icon" type="button" aria-haspopup="dialog" aria-label="What I can ask, and settings">
+    <button id="more" class="icon" type="button" aria-haspopup="dialog" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/></svg>
     </button>
   </nav>
 </header>
 
+<section id="home" aria-label="Agents">
+  <div id="facts"><h1 id="title"></h1><p id="summary" role="status"></p></div>
+  <div id="ring"><svg id="rays" aria-hidden="true"></svg><div id="names"></div></div>
+  <ul id="lines" aria-label="What is going on"></ul>
+  <a id="details" hidden>Details of the server</a>
+</section>
+
 <main id="talk" aria-label="Conversation" tabindex="0"><ol id="entries"></ol></main>
 
-<button id="globe" type="button" aria-describedby="line"><span class="sr">Talk</span></button>
+<button id="globe" type="button" aria-describedby="line"><span id="middle"></span><span id="globe-does" class="sr">Talk</span></button>
 <p id="line" role="status"></p>
 
 <footer>
@@ -44,6 +53,7 @@
     <p id="question-text"></p>
     <div class="pair"><button id="no" type="button"></button><button id="yes" type="button"></button></div>
   </div>
+  <p id="to" hidden><span></span><button id="to-nobody" type="button"></button></p>
   <form id="form" autocomplete="off">
     <label class="sr" for="text">Your message</label>
     <textarea id="text" rows="1" maxlength="4000" placeholder="Message" enterkeyhint="send"></textarea>
@@ -51,10 +61,18 @@
   </form>
 </footer>
 
+<dialog id="card" aria-labelledby="card-name">
+  <header><h2 id="card-name"></h2><button id="card-close" class="icon" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+  <p id="card-state"></p>
+  <p id="card-about"></p>
+  <div id="card-ask"></div>
+  <button id="card-talk" type="button"></button>
+  <h3 id="card-results-title">Last results</h3>
+  <ul id="card-results"></ul>
+</dialog>
+
 <dialog id="sheet" aria-labelledby="sheet-title">
-  <header><h2 id="sheet-title">You can ask</h2><button id="close" class="icon" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
-  <ul id="agents"></ul>
-  <h2>Settings</h2>
+  <header><h2 id="sheet-title">Settings</h2><button id="close" class="icon" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
   <label class="row"><span>Sounds<small>Soft signs for listening, sent and working. The silent switch of the phone silences them too.</small></span><input id="sounds" type="checkbox" role="switch"></label>
   <label class="row"><span>Hands-free<small>A tap on the globe begins it. It listens again after each answer and ends after 30 seconds of silence.</small></span><input id="free" type="checkbox" role="switch"></label>
   <label class="row"><span>Interrupt by speaking<small>In hands-free, for a device that cancels its own echo well. Otherwise tap.</small></span><input id="interrupt" type="checkbox" role="switch"></label>

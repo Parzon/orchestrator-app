@@ -53,11 +53,14 @@ export class Link {
   post(path, value) { return this.json(path, { method: "POST", type: "application/json", body: JSON.stringify(value) }); }
 
   /** `key` is the name of this request, 32 hexadecimal digits. The same one again is the same request: the orchestrator
-      does it once and answers with the turn it has, however often the link breaks. */
-  say(text, { key, session, speak, device }) { return this.post(`/api/say?key=${key}`, { text, session, speak, device }); }
+      does it once and answers with the turn it has, however often the link breaks. With `agent` the words go to that
+      agent and nobody chooses. */
+  say(text, { key, session, speak, device, agent }) {
+    return this.post(`/api/say?${new URLSearchParams({ key, ...(agent ? { agent } : {}) })}`, { text, session, speak, device });
+  }
 
-  hear(wav, { key, session, speak, device, startedMsAgo }) {
-    const query = new URLSearchParams({ key, session, speak: speak ? "1" : "0", device, started_ms_ago: String(startedMsAgo) });
+  hear(wav, { key, session, speak, device, startedMsAgo, agent }) {
+    const query = new URLSearchParams({ key, session, speak: speak ? "1" : "0", device, started_ms_ago: String(startedMsAgo), ...(agent ? { agent } : {}) });
     return this.json(`/api/hear?${query}`, { method: "POST", type: "audio/wav", body: wav, within: 60_000 });
   }
 
@@ -95,7 +98,8 @@ export class Link {
     return { items, last };
   }
 
-  async agents() { return (await this.json("/api/agents")).agents ?? []; }
+  /** The agents, what they do and what is going on; as soon as it is newer than `version`, or after a while. */
+  crew(version) { return this.json(`/api/agents${version ? `?after=${version}` : ""}`, { within: WAIT_SECONDS * 1000 + SLACK_MS }); }
 
   /** `wrong` is null when the orchestrator answers, otherwise why not. Only one that remembers keys may be sent the same
       request twice. */

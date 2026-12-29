@@ -41,7 +41,7 @@ export class Messenger {
     await this.outbox.put(this.list.get(key));            // before it leaves: after a crash it counts as sent
     let turn;
     try {
-      const with_ = { key, session: this.keep.session(), speak: entry.aloud, device: this.device };
+      const with_ = { key, session: this.keep.session(), speak: entry.aloud, device: this.device, agent: entry.to?.id };
       turn = entry.samples
         ? await this.link.hear(toWav(entry.samples), { ...with_, startedMsAgo: Math.max(0, Math.round(this.clock.now() - entry.speechBegan)) })
         : await this.link.say(entry.typed, with_);

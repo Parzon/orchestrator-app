@@ -3,10 +3,11 @@
 // Always the newest file when the orchestrator answers; the kept copy only when it does not.
 
 const KEPT = "app";
-const FILES = ["./", "app.css", "app.js", "controls.js", "keep.js", "link.js", "mouth.js", "outbox.js", "app.webmanifest",
+const FILES = ["./", "app.css", "home.css", "app.js", "captain.js", "controls.js", "page.js", "keep.js", "link.js", "mouth.js", "outbox.js", "app.webmanifest",
   "cue/cues.js", "cue/tones.js",
   "ear/ears.js", "ear/echo.js", "ear/endpoint.js", "ear/listener.js", "ear/net.js", "ear/resample.js", "ear/spectrum.js", "ear/wav.js", "ear/worklet.js", "ear/silero-6.3.safetensors",
-  "screen/awake.js", "screen/globe.js", "screen/markdown.js", "screen/shaders.js", "screen/view.js",
+  "home/card.js", "home/crew.js", "home/home.js", "home/ring.js", "home/watch.js",
+  "screen/awake.js", "screen/globe.js", "screen/markdown.js", "screen/parts.js", "screen/shaders.js", "screen/view.js",
   "talk/entries.js", "talk/face.js", "talk/list.js", "talk/messenger.js", "talk/speaker.js", "talk/talk.js",
   "fonts/B612-400.woff2", "fonts/B612-700.woff2", "fonts/B612Mono-400.woff2", "icons/icon-180.png", "icons/icon-192.png"];
 

@@ -17,6 +17,8 @@ const ROW_MS = 32;
 const COLORS = { ready: [79, 216, 238], hearing: [79, 216, 238], thinking: [238, 123, 240], speaking: [69, 224, 106], needs: [255, 176, 46], off: [112, 126, 138] };
 const TURNING = { ready: 0.1, hearing: 0.16, thinking: 0.55, speaking: 0.22, needs: 0, off: 0 };
 const FULL_AT = 130;                                       // CSS pixels of radius at which all points are drawn
+const TURNS_ON_MS = 20_000;                                // after the last touch
+const REST_MS = 120;                                       // how often it looks whether something has begun
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 const towards = (now, aim, speed, dt) => now + (aim - now) * Math.min(1, dt * speed);
@@ -47,7 +49,7 @@ export class Globe {
     this.color = COLORS.off.map((part) => part / 255);
     this.aim = { x: 0, y: 0, radius: 1 };
     this.at = null;
-    this.values = { turn: 0, shear: 0, gap: 0, inward: 1, energy: 0, shown: 0, passed: 0, size: 0.9 };
+    this.values = { turn: 0, spin: 0, shear: 0, gap: 0, inward: 1, energy: 0, shown: 0, passed: 0, size: 0.9 };
     this.progress = null;
     this.ripples = [1, 1, 1, 1];
     this.bodies = new Map();
@@ -56,6 +58,10 @@ export class Globe {
     this.loud = 0;
     this.sharp = Math.min(2, globalThis.devicePixelRatio || 1);
     this.slow = 16;
+    this.busy = 0;
+    this.moves = true;
+    this.silent = 0;
+    this.stirred = performance.now();
     this.owed = 0;
     canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); this.gl = null; });
     canvas.addEventListener("webglcontextrestored", () => this.prepare());
@@ -132,34 +138,39 @@ export class Globe {
   /** A new piece of the answer. */
   pulse() { const oldest = this.ripples.indexOf(Math.max(...this.ripples)); if (this.ripples[oldest] >= 1) this.ripples[oldest] = 0; }
 
-  start() {
-    if (this.running) return;
-    this.running = true;
+  /** Somebody looks or touches: it turns for a while. Otherwise it turns only while something is going on. */
+  stir() { this.stirred = performance.now(); }
+
+  /** How many agents are at work. */
+  setBusy(number) { this.busy = number; }
+
+  get isTurning() { return !this.calm.matches && TURNING[this.look] > 0 && (this.look !== "ready" || this.busy > 0 || performance.now() - this.stirred < TURNS_ON_MS); }
+
+  /** Draw for ever; `each` is called before each picture. When nothing moves nothing is drawn. */
+  start(each = () => {}) {
     let last = performance.now();
-    let drawn = 0;
     const frame = (now) => {
-      if (!this.running) return;
-      requestAnimationFrame(frame);
-      const still = this.calm.matches ? 120 : this.loud > 0 || this.look === "thinking" ? 0 : 30;       // spare the battery
-      if (now - drawn < still) return;
-      drawn = now;
-      if (!still) this.sharpen(now - last);
+      const isStill = this.calm.matches || !this.moves;
+      if (isStill) setTimeout(() => requestAnimationFrame(frame), REST_MS); else requestAnimationFrame(frame);
+      each();
       this.step(Math.min(0.1, (now - last) / 1000));
+      if (!isStill) this.sharpen(now - last);
       last = now;
-      if (this.gl) this.draw();
+      if (this.gl && (this.moves || this.calm.matches || !this.drawn)) this.draw();
+      this.drawn = true;
     };
     requestAnimationFrame(frame);
   }
-
-  stop() { this.running = false; }
 
   step(dt) {
     const v = this.values;
     const calm = this.calm.matches;
     const speed = calm ? 100 : 1;
+    const before = this.pose();
     this.listen(dt * 1000);
     v.energy = towards(v.energy, this.loud, 9, dt);
-    v.turn += calm ? 0 : dt * (TURNING[this.look] + v.energy * 0.25);
+    v.spin = towards(v.spin, this.isTurning ? TURNING[this.look] : 0, 1.5, dt);
+    v.turn += calm ? 0 : dt * (v.spin + v.energy * 0.25);
     if (this.look === "thinking" && !calm) v.shear += dt * 0.8;
     v.gap = towards(v.gap, this.look === "needs" ? 0.13 : 0, 5 * speed, dt);
     v.inward = towards(v.inward, this.look === "speaking" ? 0 : 1, 8 * speed, dt);
@@ -175,6 +186,13 @@ export class Globe {
       body.light = towards(body.light, body.gone ? 0 : 1, 4 * speed, dt);
       if (body.gone && body.light < 0.02) this.bodies.delete(name);
     }
+    this.moves = this.silent < ROWS || this.pose().some((value, i) => Math.abs(value - before[i]) > 0.0004);
+  }
+
+  /** Everything that a picture depends on, besides the sound. */
+  pose() {
+    const { values: v, at } = this;
+    return [v.turn, v.shear, v.gap, v.size, v.shown, v.passed, v.inward, ...this.color, ...this.ripples, (at?.x ?? 0) / 100, (at?.y ?? 0) / 100, (at?.radius ?? 0) / 100, ...[...this.bodies.values()].slice(0, 1).map(({ angle }) => angle)];
   }
 
   /** Take the sound of this moment into the history, one row for every 32 ms. */
@@ -191,6 +209,7 @@ export class Globe {
         this.sound[this.row * BANDS + i] = value * 255;
       }
       this.loud = Math.min(1, (sum / BANDS) * 2);
+      this.silent = sum > 0 ? 0 : this.silent + 1;
     }
   }
 

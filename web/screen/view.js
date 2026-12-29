@@ -3,15 +3,9 @@
 import { faceOf } from "../talk/face.js";
 import { isSettled } from "../talk/entries.js";
 import { markdown } from "./markdown.js";
+import { folded, make } from "./parts.js";
 
 const $ = (id) => document.getElementById(id);
-
-function make(name, className, ...children) {
-  const made = document.createElement(name);
-  if (className) made.className = className;
-  made.append(...children);
-  return made;
-}
 
 const button = (text, act, key) => { const made = make("button", "", text); made.type = "button"; Object.assign(made.dataset, { act, key }); return made; };
 
@@ -19,8 +13,8 @@ const button = (text, act, key) => { const made = make("button", "", text); made
 const say = (element, text) => { if (element.textContent !== text) element.textContent = text; };
 
 export class View {
-  constructor(talk, globe) {
-    Object.assign(this, { talk, globe, drawn: new Map(), atEnd: true });
+  constructor(talk, globe, captain) {
+    Object.assign(this, { talk, globe, captain, drawn: new Map(), atEnd: true });
     this.keepNewestInSight($("talk"));
   }
 
@@ -36,7 +30,7 @@ export class View {
     const entry = this.entryOfInterest(entries);
     const face = faceOf({
       mic: talk.mic, take: talk.take, free: talk.free, running: talk.running, online: talk.online, wrong: talk.messenger.wrong,
-      blocked: talk.blocked, hint: talk.hint, speaking: talk.speaker.isSpeaking, entry,
+      blocked: talk.blocked, hint: talk.hint, speaking: talk.speaker.isSpeaking, entry, captain: this.captain.first,
     });
     document.body.dataset.look = face.look;
     this.globe.setLook(face.look);
@@ -47,6 +41,7 @@ export class View {
     this.renderEntries(entries);
     this.renderSettings();
     this.renderLastTake();
+    this.renderTo();
   }
 
   /** The exchange the line under the globe is about: the last one that is not finished. */
@@ -56,7 +51,7 @@ export class View {
 
   renderMic(face) {
     $("mic").classList.toggle("open", this.talk.ears.isOpen);
-    $("globe").firstElementChild.textContent = this.talk.take ? "Send" : face.look === "speaking" ? "Interrupt" : "Talk";
+    $("globe-does").textContent = this.talk.take ? "Send" : face.look === "speaking" ? "Interrupt" : "Talk";
   }
 
   renderQuestion(entries) {
@@ -139,6 +134,16 @@ export class View {
     $("interrupt").checked = settings.interrupt;
   }
 
+  /** To whom the next words go. */
+  renderTo() {
+    const { to } = this.talk;
+    $("to").hidden = !to;
+    $("text").placeholder = to ? `Message to ${to.name}` : "Message";
+    if (!to) return;
+    say($("to").firstElementChild, `Your words go to ${to.name}`);
+    say($("to-nobody"), `Back to ${this.captain.spoken}`);
+  }
+
   /** For finding out why a word was lost: how long the microphone took, and how much was recorded. */
   renderLastTake() {
     const { ears, lastTake } = this.talk;
@@ -160,17 +165,10 @@ export class View {
   place() {
     const box = $("globe").getBoundingClientRect();
     if (!box.width) return;
-    const isLarge = document.body.classList.contains("empty");
-    this.globe.place(box.left + box.width / 2, box.top + box.height / 2, box.width * (isLarge ? 0.43 : 0.34), isLarge ? Infinity : box.width / 2);
+    const { classList } = document.body;
+    const isButton = !classList.contains("empty") && !classList.contains("home");
+    this.globe.place(box.left + box.width / 2, box.top + box.height / 2, box.width * (isButton ? 0.34 : 0.43), isButton || classList.contains("home") ? box.width / 2 : Infinity);
   }
-}
-
-/** What is meant for the eye, behind one line that says what it is. */
-function folded(blocks) {
-  const count = (name) => blocks.reduce((sum, block) => sum + block.querySelectorAll(name).length, 0);
-  const [rows, points] = [count("tr") - count("table"), count("li")];
-  const title = rows > 0 ? `Table, ${rows} ${rows === 1 ? "row" : "rows"}` : points > 1 ? `List, ${points} points` : "Details";
-  return make("details", "show", make("summary", "", title), make("div", "", ...blocks));
 }
 
 const WORDS = { waiting: "waits", done: "done", confirm: "asks you", failed: "did not manage it", stopped: "stopped", lost: "was cut off", unknown: "may not have been asked" };

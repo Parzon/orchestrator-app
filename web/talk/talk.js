@@ -39,6 +39,7 @@ export class Talk {
     this.waits = 0;
     this.sign = null;                   // the sound that says it is the owner's turn, as soon as the ears are open
     this.lastTake = null;
+    this.to = null;                     // { id, name } of the agent the next words go to; null is the Captain
     this.hint = null;                   // one line about the last touch, until the next one
     this.blocked = false;               // the browser wants a touch before it plays
     this.list = new EntryList(() => this.changed());
@@ -264,22 +265,27 @@ export class Talk {
     await this.send({ by: take.by, samples: whole, speechBegan: take.at, over: take.over });
   }
 
-  async type(text) {
+  /** `to` is an agent for these words only. */
+  async type(text, to = this.to) {
     const words = text.trim();
     if (!words) return;
     this.speaker.quiet();
-    await this.send({ by: "typed", text: words });
+    await this.send({ by: "typed", text: words, to });
   }
 
-  async send({ over = null, ...what }) {
+  /** The next words go to this agent, until somebody else is addressed. Null is the Captain. */
+  address(to) { this.to = to; this.changed(); }
+
+  async send({ over = null, to = this.to, ...what }) {
     const now = this.clock.now();
-    const entry = { ...newEntry(this.newKey(), now, what), aloud: this.settings.voice, endedAt: now, over };
+    const entry = { ...newEntry(this.newKey(), now, what), aloud: this.settings.voice, endedAt: now, over, to };
     await this.messenger.send(entry);
   }
 
   // ---- the orchestrator answers ----
 
   moved(before, after) {
+    this.onSteps?.(before.steps, after.steps);             // the first page shows how work goes out and comes back
     if (!before.id) this.speaker.expect(after);
     if (!before.heard && after.heard) this.heardWords(after);
     if (wasNothing(after)) this.wasEmpty(after);
@@ -360,6 +366,7 @@ export class Talk {
 
   /** Clear the screen. What waits for the owner stays. */
   startAnew() {
+    this.to = null;
     this.end();
     this.speaker.quiet();
     this.keep.forgetTurns();

@@ -6,14 +6,14 @@ const KEYBOARD_PX = 140;                    // the bars of the browser take less
 const LOGIN_AGAIN_MS = 30_000;
 const TOO_SOON_MS = 450;                    // a finger that was on its way to the globe must not answer a question
 
-export function connectControls({ talk, link, stayAwake }) {
-  connectGlobe(talk);
+export function connectControls({ talk, link, page, globe, stayAwake }) {
+  connectGlobe(talk, page);
   connectKeys(talk);
   connectTyping(talk);
   connectLogin(talk);
   connectSheet({ talk, link });
 
-  for (const kind of ["pointerup", "click", "keydown"]) document.addEventListener(kind, () => { talk.touched(); void stayAwake(); }, { capture: true, passive: true });
+  for (const kind of ["pointerup", "click", "keydown"]) document.addEventListener(kind, () => { talk.touched(); globe.stir(); void stayAwake(); }, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => { talk.setVisible(document.visibilityState === "visible"); void stayAwake(); });
   for (const kind of ["online", "offline"]) window.addEventListener(kind, () => talk.messenger.networkChanged());
   window.addEventListener("pagehide", () => talk.setVisible(false));
@@ -22,6 +22,8 @@ export function connectControls({ talk, link, stayAwake }) {
   $("mic").addEventListener("click", () => { if (talk.take) talk.discard(); talk.end(); });
   $("voice").addEventListener("click", () => talk.set({ voice: !talk.settings.voice }));
   $("fresh").addEventListener("click", () => talk.startAnew());
+  $("to-home").addEventListener("click", () => page.home());
+  $("to-nobody").addEventListener("click", () => talk.address(null));
 
   const answer = (yes) => {
     const box = $("question");
@@ -40,7 +42,14 @@ export function connectControls({ talk, link, stayAwake }) {
   });
 }
 
-function connectGlobe(talk) {
+/** On the first page a tap opens the talk and begins it, unless one is going on already. */
+function openTalk(talk, page) {
+  const isGoingOn = talk.take || talk.ears.isOpen || talk.speaker.isSpeaking || talk.isAwaiting || talk.blocked || talk.messenger.wrong === "login";
+  page.talk();
+  if (!isGoingOn) { void talk.press(); talk.keepOn(); }
+}
+
+function connectGlobe(talk, page) {
   const globe = $("globe");
   let down = null;
   let touchedAt = -Infinity;
@@ -55,7 +64,7 @@ function connectGlobe(talk) {
     else talk.release();
   };
   globe.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || page.isHome) return;
     touchedAt = performance.now();
     try { globe.setPointerCapture(event.pointerId); } catch { /* the finger is gone already */ }
     down = start();
@@ -71,7 +80,8 @@ function connectGlobe(talk) {
   globe.addEventListener("pointerup", end);
   globe.addEventListener("pointercancel", end);
   globe.addEventListener("contextmenu", (event) => event.preventDefault());
-  globe.addEventListener("click", (event) => {                        // a screen reader or the Enter key: no pointer
+  globe.addEventListener("click", (event) => {
+    if (page.isHome) { openTalk(talk, page); return; }                // a screen reader or the Enter key: no pointer
     if (event.detail !== 0 || performance.now() - touchedAt < 1500) return;      // or the click that follows a touch
     if (talk.take) talk.finish(); else { void talk.press(); talk.keepOn(); }
   });
@@ -143,33 +153,15 @@ function connectKeyboard() {
 
 function connectSheet({ talk, link }) {
   const sheet = $("sheet");
-  $("more").addEventListener("click", async () => {
-    sheet.showModal();
+  $("more").addEventListener("click", () => {
     $("door").hidden = !link.door;
     $("panel").hidden = !link.door?.panel;
     if (link.door?.panel) $("panel").href = link.door.panel;
-    try { showAgents(await link.agents()); } catch (error) { $("agents").replaceChildren(Object.assign(document.createElement("li"), { className: "quiet", textContent: error.message })); }
+    sheet.showModal();
   });
   $("close").addEventListener("click", () => sheet.close());
-  sheet.addEventListener("click", ({ target }) => {
-    if (target === sheet) sheet.close();
-    if (target.dataset.ask) { sheet.close(); void talk.type(target.dataset.ask); }
-  });
+  sheet.addEventListener("click", ({ target }) => { if (target === sheet) sheet.close(); });
   $("interrupt").addEventListener("change", ({ target }) => talk.set({ interrupt: target.checked }));
   $("sounds").addEventListener("change", ({ target }) => { talk.set({ sounds: target.checked }); void talk.cues.play("listening"); });
   $("free").addEventListener("change", ({ target }) => talk.set({ free: target.checked }));
-}
-
-/** Each agent with three of its sentences; a tap asks one. */
-function showAgents(agents) {
-  $("agents").replaceChildren(...agents.map((agent) => {
-    const item = document.createElement("li");
-    const about = Object.assign(document.createElement("p"), { textContent: agent.name });
-    item.append(about, ...(agent.examples ?? []).slice(0, 3).map((example) => {
-      const one = Object.assign(document.createElement("button"), { type: "button", textContent: example });
-      one.dataset.ask = example;
-      return one;
-    }));
-    return item;
-  }));
 }
